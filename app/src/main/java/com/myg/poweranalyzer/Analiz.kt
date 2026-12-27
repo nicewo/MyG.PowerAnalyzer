@@ -16,22 +16,30 @@ data class Olcum(
 /**
  * Üreticiler akımı farklı birimde (µA / mA) ve farklı işaretle verir; ikisi de ölçümden öğrenilir.
  * Ekran açık bir telefon her zaman 20 mA'den fazla çektiği için 20000'i hiç geçmeyen değer mA'dir.
+ *
+ * İşaret: fişsizken görülen işaret harcamadır ([ters] = harcama artı yazılıyor). Bazı telefonlar yön vermez, şarjda da
+ * harcamada da artı yazar. Şarjda zıt işaret görülene kadar ([yonlu] = false) yön şarj durumundan alınır.
  */
-class AkimCozucu(var enBuyukHam: Long = 0, var ters: Boolean? = null) {
+class AkimCozucu(var enBuyukHam: Long = 0, var ters: Boolean? = null, var yonlu: Boolean = false) {
     private var artiSay = 0
     private var eksiSay = 0
+    private var zitSay = 0
 
     fun coz(ham: Long, takili: Boolean, sarjda: Boolean): Double {
         enBuyukHam = max(enBuyukHam, abs(ham))
         val mA = if (enBuyukHam < 20_000) ham.toDouble() else ham / 1000.0
-        if (takili) { artiSay = 0; eksiSay = 0 } else {
-            // Fiş çekilince değer birkaç saniye gecikebilir: art arda 10 aynı işaret beklenir
+        if (!takili) {
+            zitSay = 0
+            // Fiş çekilince değer birkaç saniye gecikebilir: art arda 10 aynı işaret beklenir. Yön kesinleştiyse değişmez
             if (mA > 20) { artiSay++; eksiSay = 0 } else if (mA < -20) { eksiSay++; artiSay = 0 }
-            if (artiSay >= 10) ters = true
-            if (eksiSay >= 10) ters = false
+            if (!yonlu) { if (artiSay >= 10) ters = true; if (eksiSay >= 10) ters = false }
+            return -abs(mA) // fişsiz telefon şarj olamaz
         }
-        val cevir = ters ?: (sarjda && mA < 0)
-        return if (cevir) -mA else mA
+        artiSay = 0; eksiSay = 0
+        val t = ters ?: return if (sarjda && mA < 0) -mA else mA
+        val v = if (t) -mA else mA
+        if (sarjda && v > 20) { if (++zitSay >= 10) yonlu = true } else zitSay = 0
+        return if (yonlu) v else if (sarjda) abs(mA) else v
     }
 }
 

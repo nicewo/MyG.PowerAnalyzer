@@ -46,6 +46,13 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pano_widget_bilgi" />
         </receiver>
+        <!-- Widget eklenirken açılır: canlı yenilemeyi ön plandan başlatır -->
+        <activity android:name=".WidgetKurulumu" android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity android:name=".SaatAcici" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name=".KurulumAlicisi" android:exported="false" />

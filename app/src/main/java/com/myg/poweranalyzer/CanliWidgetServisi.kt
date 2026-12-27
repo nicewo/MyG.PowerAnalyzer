@@ -1,12 +1,14 @@
 package com.myg.poweranalyzer
 
 import android.app.*
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -130,6 +132,9 @@ class CanliWidgetServisi : Service() {
             dene(c)
         }
 
+        /** Ekleme bitene kadar widget henüz yok sayılabilir; 2 dakikalık bekleme servisi ayakta tutar. */
+        fun widgetEkleniyor(c: Context) { arkaPlanaGecti(c); dene(c) }
+
         /** 2 dakika sonra hâlâ widget yoksa servis kapanır. */
         fun arkaPlanaGecti(c: Context) {
             val uygulama = c.applicationContext
@@ -160,5 +165,37 @@ class CanliWidgetServisi : Service() {
 class CanliWidgetBaslatici : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) CanliWidgetServisi.dene(c)
+    }
+}
+
+/** Ekrandaki bütün widget'ları yeni ölçümle bir kez günceller. */
+suspend fun widgetlariYenile(c: Context) {
+    runCatching { if (MiniWidget.varMi(c)) MiniWidget.guncelle(c, zorla = true) }
+    runCatching { if (PanoWidget.varMi(c)) PanoWidget.guncelle(c, zorla = true) }
+    runCatching { GucWidget.guncelle(c) }
+}
+
+/**
+ * Widget eklenirken açılıp hemen kapanan saydam ekran. Android arka plandaki uygulamaya servis başlatmaz;
+ * widget eklenirken uygulama arka planda olduğu için canlı yenileme buradan, ön plandan başlatılır.
+ */
+class WidgetKurulumu : Activity() {
+    private var bitti = false
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val no = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, no))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (bitti) return
+        bitti = true
+        CanliWidgetServisi.widgetEkleniyor(this)
+        val c = applicationContext
+        CoroutineScope(Dispatchers.Default).launch { delay(700); widgetlariYenile(c) }
+        // Servis startForeground çağırana kadar ekran önde kalsın
+        Handler(Looper.getMainLooper()).postDelayed({ finish() }, 400)
     }
 }

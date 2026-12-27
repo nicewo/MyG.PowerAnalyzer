@@ -18,10 +18,26 @@ class AnalizTest {
     }
     @Test fun fisCekilinceGecikmeYaniltmaz() {
         val a = AkimCozucu()
-        repeat(4) { a.coz(3_000_000, false, false) }
+        repeat(4) { assertEquals(-3000.0, a.coz(3_000_000, false, false), 0.01) }
         repeat(10) { a.coz(-400_000, false, false) }
         assertEquals(false, a.ters)
+    }
+    @Test fun yonluTelefondaFisteBosalmaEksiGorunur() {
+        val a = AkimCozucu()
+        repeat(10) { a.coz(-400_000, false, false) }
+        repeat(10) { a.coz(2_000_000, true, true) }
+        assertTrue(a.yonlu)
         assertEquals(-300.0, a.coz(-300_000, true, true), 0.01)
+        repeat(15) { a.coz(3_000_000, false, false) } // uzun gecikme öğrenilen yönü bozmaz
+        assertEquals(2000.0, a.coz(2_000_000, true, true), 0.01)
+    }
+    @Test fun yonsuzTelefonSarjdaArtiHarcamadaEksi() {
+        val a = AkimCozucu()
+        repeat(3) {
+            repeat(12) { assertEquals(900.0, a.coz(900_000, true, true), 0.01) }
+            repeat(12) { assertEquals(-900.0, a.coz(900_000, false, false), 0.01) }
+        }
+        assertFalse(a.yonlu)
     }
     @Test fun sayacOnKat() = assertEquals(1200.0 to 10, Analiz.sayacMah(120_000, 15, 8000))
     @Test fun sayacNormal() = assertEquals(2500.0 to 1, Analiz.sayacMah(2_500_000, 50, 5000))

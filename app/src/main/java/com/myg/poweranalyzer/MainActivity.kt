@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
         else if (Build.VERSION.SDK_INT >= 33) izin.launch(Manifest.permission.POST_NOTIFICATIONS)
         else CanliWidgetServisi.dene(c)
     }
-    if (acik && baslamadi) Not("Canlı yenileme başlamadı. Uygulamayı bir kez aç.", Turuncu)
+    if (acik && baslamadi) Not("Canlı yenileme başlamadı. Uygulamayı bir kez kapatıp aç.", Turuncu)
     Not("Ana ekrandaki \"Mini güç\" ve \"Saat ve güç\" widget'ları için. Açıkken: güç ve akım, ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir. Saat her durumda doğru yürür.")
 }
 

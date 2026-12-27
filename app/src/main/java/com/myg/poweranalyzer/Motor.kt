@@ -26,7 +26,7 @@ data class Durum(
     val kayit: Oturum? = null, val oturumlar: List<Oturum> = emptyList(),
     val kapasiteMah: Int = 0, val enCokW: Int = 0,
     val uyari: UyariAyar = UyariAyar(),
-    val canliWidget: Boolean = false,
+    val canliWidget: Boolean = true,
 ) {
     /** Son 5 örneğin ortalaması; ekrandaki sayı zıplamasın diye. */
     val ortW: Double? get() = gecmis.takeLast(5).mapNotNull { it.watt }.takeIf { it.isNotEmpty() }?.average()
@@ -51,14 +51,14 @@ object Motor {
     @Synchronized fun hazirla(ctx: Context) {
         if (::c.isInitialized) return
         c = ctx.applicationContext
-        cozucu = AkimCozucu(ayar.getLong("enBuyukHam", 0), if (ayar.contains("ters")) ayar.getBoolean("ters", false) else null)
+        cozucu = AkimCozucu(ayar.getLong("enBuyukHam", 0), if (ayar.contains("ters")) ayar.getBoolean("ters", false) else null, ayar.getBoolean("yonlu", false))
         val lk7k = Build.MODEL.contains("LK7k", true)
         durum.update {
             it.copy(
                 kapasiteMah = ayar.getInt("kapasite", if (lk7k) 8000 else profilKapasitesi()),
                 enCokW = ayar.getInt("enCokW", if (lk7k) 45 else 0),
                 testler = testleriOku(), oturumlar = oturumlariOku(),
-                canliWidget = ayar.getBoolean("canliWidget", false),
+                canliWidget = ayar.getBoolean("canliWidget", true),
                 uyari = UyariAyar(
                     ayar.getBoolean("uyariHedefAcik", false), ayar.getInt("uyariHedef", 80),
                     ayar.getBoolean("uyariSicaklikAcik", false), ayar.getInt("uyariSicaklik", 43),
@@ -114,11 +114,11 @@ object Motor {
         val fis = e(BatteryManager.EXTRA_PLUGGED)
         val kod = e(BatteryManager.EXTRA_STATUS)
         val ham = uzun(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)?.let { if (it == Int.MIN_VALUE.toLong()) null else it }
-        val eskiTers = cozucu.ters; val eskiBuyuk = cozucu.enBuyukHam
+        val eskiTers = cozucu.ters; val eskiYon = cozucu.yonlu; val eskiBuyuk = cozucu.enBuyukHam
         val sarjda = kod == BatteryManager.BATTERY_STATUS_CHARGING
         val mA = ham?.takeIf { it != 0L || cozucu.enBuyukHam > 0 }?.let { cozucu.coz(it, fis != 0, sarjda) }
-        if (eskiTers != cozucu.ters || (eskiBuyuk < 20_000 && cozucu.enBuyukHam > eskiBuyuk))
-            ayar.edit { putLong("enBuyukHam", cozucu.enBuyukHam); cozucu.ters?.let { putBoolean("ters", it) } }
+        if (eskiTers != cozucu.ters || eskiYon != cozucu.yonlu || (eskiBuyuk < 20_000 && cozucu.enBuyukHam > eskiBuyuk))
+            ayar.edit { putLong("enBuyukHam", cozucu.enBuyukHam); cozucu.ters?.let { putBoolean("ters", it) }; putBoolean("yonlu", cozucu.yonlu) }
         val o = Olcum(
             System.currentTimeMillis(), SystemClock.elapsedRealtime(), mA,
             e(BatteryManager.EXTRA_VOLTAGE).let { if (it in 1..10) it * 1000 else it },
