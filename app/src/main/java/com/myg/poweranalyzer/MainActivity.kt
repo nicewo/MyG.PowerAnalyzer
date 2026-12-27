@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -68,6 +71,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun Ana() {
     val d by Motor.durum.collectAsStateWithLifecycle()
     var sekme by rememberSaveable { mutableIntStateOf(0) }
+    var ayrinti by rememberSaveable { mutableStateOf<Long?>(null) }
     val g by Guncelleyici.durum.collectAsStateWithLifecycle()
     val c = LocalContext.current
     LaunchedEffect(g.onay) { g.onay?.let { Guncelleyici.onayla(c, it) } }
@@ -75,16 +79,17 @@ class MainActivity : ComponentActivity() {
     Scaffold(containerColor = Zemin, bottomBar = {
         NavigationBar(containerColor = Yuzey) {
             sekmeler.forEachIndexed { n, (ad, ikon) ->
-                NavigationBarItem(sekme == n, { sekme = n }, { Icon(painterResource(ikon), null, Modifier.size(22.dp)) }, label = { Text(ad) })
+                NavigationBarItem(sekme == n, { sekme = n; ayrinti = null }, { Icon(painterResource(ikon), null, Modifier.size(22.dp)) }, label = { Text(ad) })
             }
         }
     }) { p ->
-        key(sekme) {
+        key(sekme, ayrinti) {
             Column(Modifier.padding(p).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
                 when (sekme) {
                     0 -> { GuncellemeKarti(g, d.kayit != null); Canli(d) }
                     1 -> TestEkrani(d)
-                    2 -> KayitEkrani(d)
+                    2 -> d.oturumlar.firstOrNull { it.id == ayrinti }?.let { KayitAyrinti(it) { ayrinti = null } }
+                        ?: KayitEkrani(d) { ayrinti = it }
                     else -> { BataryaEkrani(d); SurumBolumu(g) }
                 }
             }
@@ -92,8 +97,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Kart(ic: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Yuzey).border(1.dp, Kenar, RoundedCornerShape(12.dp)).padding(16.dp),
+@Composable private fun Kart(m: Modifier = Modifier, ic: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).then(m).background(Yuzey).border(1.dp, Kenar, RoundedCornerShape(12.dp)).padding(16.dp),
         Arrangement.spacedBy(8.dp), content = ic)
 
 @Composable private fun Baslik(t: String) = Text(t, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Metin)
@@ -223,7 +228,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun KayitEkrani(d: Durum) {
+@Composable private fun KayitEkrani(d: Durum, ac: (Long) -> Unit) {
     val c = LocalContext.current
     fun baslat() = ContextCompat.startForegroundService(c, Intent(c, KayitServisi::class.java))
     val izin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { baslat() }
@@ -238,14 +243,69 @@ class MainActivity : ComponentActivity() {
     }
     if (d.oturumlar.isEmpty()) Not("Henüz kayıt yok.")
     d.oturumlar.forEach { k ->
-        Kart {
+        Kart(Modifier.clickable { ac(k.id) }) {
             Text(tarih(k.id), color = Metin, fontWeight = FontWeight.SemiBold)
             OturumBilgi(k)
+            Not("Grafikler için dokun", Mavi)
             Row {
                 TextButton({ paylas(c, k.id) }) { Text("CSV paylaş") }
                 TextButton({ Motor.oturumSil(k.id) }) { Text("Sil", color = Kirmizi) }
             }
         }
+    }
+}
+
+@Composable private fun KayitAyrinti(k: Oturum, geri: () -> Unit) {
+    BackHandler(onBack = geri)
+    val veri by produceState<KayitVerisi?>(null, k.id) {
+        value = withContext(Dispatchers.IO) { csvOku(runCatching { Motor.csv(k.id).readLines() }.getOrDefault(emptyList())) }
+    }
+    TextButton(geri) { Text("‹ Kayıtlar") }
+    Baslik(tarih(k.id))
+    val v = veri ?: return Not("Kayıt okunuyor")
+    CizgiGrafik("Güç", "W", v.guc, Mavi) { enAz, enCok -> minOf(0.0, enAz * 1.1) to maxOf(1.0, enCok * 1.1) }
+    CizgiGrafik("Sıcaklık", "°C", v.sicaklik, Turuncu) { enAz, enCok -> enAz - 1 to enCok + 1 }
+    CizgiGrafik("Seviye", "%", v.seviye, Yesil) { _, _ -> 0.0 to 100.0 }
+    Kart { OturumBilgi(k) }
+}
+
+/** Tek serili, tek y eksenli zaman grafiği. [sinir] verinin en küçüğü ve en büyüğünden eksen sınırlarını verir. */
+@Composable private fun CizgiGrafik(ad: String, birim: String, veri: List<Nokta>, renk: Color, sinir: (Double, Double) -> Pair<Double, Double>) = Kart {
+    Text("$ad ($birim)", color = Metin, fontWeight = FontWeight.SemiBold)
+    if (veri.isEmpty()) Not("Veri yok") else {
+        val n = remember(veri) { seyrelt(veri) }
+        val (alt, ust) = sinir(n.minOf { it.deger }, n.maxOf { it.deger })
+        val ilk = veri.first().zaman
+        val son = veri.last().zaman
+        Row(Modifier.height(140.dp), Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.width(56.dp).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.End) {
+                listOf(ust, (ust + alt) / 2, alt).forEach { Text("${it.tr(if (birim == "%") 0 else 1)} $birim", color = Soluk, fontSize = 11.sp, lineHeight = 14.sp) }
+            }
+            // Dikey boşluk, ızgara çizgilerini eksen yazılarının ortasına getirir
+            Canvas(Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp)) {
+                fun yer(p: Nokta) = Offset(
+                    size.width * ((p.zaman - ilk).toFloat() / maxOf(1L, son - ilk)),
+                    (size.height * (ust - p.deger) / (ust - alt)).toFloat(),
+                )
+                listOf(0f, size.height / 2, size.height).forEach { drawLine(Kenar, Offset(0f, it), Offset(size.width, it), 1.dp.toPx()) }
+                val yol = Path()
+                n.forEachIndexed { i, p ->
+                    val o = yer(p)
+                    if (i > 0 && n[i - 1].parca == p.parca) yol.lineTo(o.x, o.y)
+                    else {
+                        yol.moveTo(o.x, o.y)
+                        // Komşusuz nokta çizgi oluşturmaz, görünsün diye işaretlenir
+                        if (n.getOrNull(i + 1)?.parca != p.parca) drawCircle(renk, 2.dp.toPx(), o)
+                    }
+                }
+                drawPath(yol, renk, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+            }
+        }
+        val saat = SimpleDateFormat(if (son - ilk < 86_400_000L) "HH:mm" else "d MMM HH:mm", Locale.forLanguageTag("tr"))
+        Row(Modifier.fillMaxWidth().padding(start = 64.dp), Arrangement.SpaceBetween) {
+            listOf(ilk, (ilk + son) / 2, son).forEach { Text(saat.format(it), color = Soluk, fontSize = 11.sp) }
+        }
+        Text("Zaman (saat)", Modifier.fillMaxWidth().padding(start = 64.dp), color = Soluk, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
