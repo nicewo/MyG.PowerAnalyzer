@@ -61,13 +61,16 @@ class MainActivity : ComponentActivity() {
                 onBackground = Metin, onSurface = Metin, onSurfaceVariant = Soluk, outline = Kenar, error = Kirmizi)) { Ana() }
         }
     }
-    override fun onStart() { super.onStart(); Motor.basla(this) }
+    override fun onStart() { super.onStart(); Motor.basla(this); Guncelleyici.denetle(this) }
     override fun onStop() { Motor.birak(); super.onStop() }
 }
 
 @Composable private fun Ana() {
     val d by Motor.durum.collectAsStateWithLifecycle()
     var sekme by rememberSaveable { mutableIntStateOf(0) }
+    val g by Guncelleyici.durum.collectAsStateWithLifecycle()
+    val c = LocalContext.current
+    LaunchedEffect(g.onay) { g.onay?.let { Guncelleyici.onayla(c, it) } }
     val sekmeler = listOf("Canlı" to R.drawable.ic_canli, "Test" to R.drawable.ic_test, "Kayıt" to R.drawable.ic_kayit, "Batarya" to R.drawable.ic_batarya)
     Scaffold(containerColor = Zemin, bottomBar = {
         NavigationBar(containerColor = Yuzey) {
@@ -78,7 +81,12 @@ class MainActivity : ComponentActivity() {
     }) { p ->
         key(sekme) {
             Column(Modifier.padding(p).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                when (sekme) { 0 -> Canli(d); 1 -> TestEkrani(d); 2 -> KayitEkrani(d); else -> BataryaEkrani(d) }
+                when (sekme) {
+                    0 -> { GuncellemeKarti(g, d.kayit != null); Canli(d) }
+                    1 -> TestEkrani(d)
+                    2 -> KayitEkrani(d)
+                    else -> { BataryaEkrani(d); SurumBolumu(g) }
+                }
             }
         }
     }
@@ -94,6 +102,31 @@ class MainActivity : ComponentActivity() {
 @Composable private fun Satir(ad: String, deger: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
     Text(ad, Modifier.weight(1f), color = Soluk, fontSize = 14.sp)
     Text(deger, Modifier.weight(1.1f), color = Metin, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+}
+
+@Composable private fun GuncellemeKarti(g: GuncelDurum, kayitta: Boolean) {
+    val s = g.yeni ?: return
+    val c = LocalContext.current
+    Kart {
+        Text("Yeni sürüm 1.0.${s.no}", color = Metin, fontWeight = FontWeight.SemiBold)
+        val yuzde = g.yuzde
+        if (yuzde == null) Button({ Guncelleyici.guncelle(c) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Güncelle") }
+        else {
+            LinearProgressIndicator({ yuzde / 100f }, Modifier.fillMaxWidth(), color = Mavi, trackColor = Yuzey2)
+            Not("İndiriliyor %$yuzde")
+        }
+        // Kayıt bittiyse eski "Önce kaydı bitir" uyarısı kalmasın
+        g.hata?.takeIf { kayitta || it != "Önce kaydı bitir" }?.let { Not(it, Turuncu) }
+    }
+}
+
+@Composable private fun SurumBolumu(g: GuncelDurum) {
+    val c = LocalContext.current
+    Kart {
+        Satir("Kurulu sürüm", "1.0.${remember { Guncelleyici.kuruluSurum(c) }}")
+        OutlinedButton({ Guncelleyici.denetle(c, elle = true) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Güncellemeyi denetle") }
+        g.denetim?.let { Not(it) }
+    }
 }
 
 @Composable private fun Canli(d: Durum) {
