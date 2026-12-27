@@ -14,7 +14,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 
-/** Mini widget'ı yalnız ekran açıkken yeniler. Wake lock almaz; ekran kapalıyken hiç ölçmez. */
+fun canliGerekli(anahtar: Boolean, mini: Boolean, pano: Boolean) = anahtar && (mini || pano)
+
+/** Mini ve birleşik widget'ı yalnız ekran açıkken yeniler. Wake lock almaz; ekran kapalıyken hiç ölçmez. */
 class CanliWidgetServisi : Service() {
     private val kapsam = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var dongu: Job? = null
@@ -55,8 +57,17 @@ class CanliWidgetServisi : Service() {
         if (dongu != null) return
         Motor.basla(this, adaptor = false)
         dongu = kapsam.launch {
+            val c = this@CanliWidgetServisi
+            // Parça güncellemesi sistemin sakladığı tam görünüme işlenmeyebilir; ekran her açıldığında bir kez tamamı gönderilir
+            var ilk = true
             while (isActive) {
-                runCatching { MiniWidget.guncelle(this@CanliWidgetServisi) }
+                runCatching {
+                    val y = MiniWidget.olc(c)
+                    runCatching { MiniWidget.guncelle(c, y) }
+                    PanoWidget.guncelle(c, y, zorla = ilk)
+                    ilk = false
+                    if (PanoWidget.varMi(c)) Hava.gerekirseCek(c) // beklemez
+                }
                 delay(3000)
             }
         }
@@ -89,9 +100,15 @@ class CanliWidgetServisi : Service() {
         private const val KAPAT = "kapat"
         private const val KANAL = "canli_widget"
 
-        private fun gerekli(c: Context) = Motor.durum.value.canliWidget && MiniWidget.varMi(c)
+        private fun gerekli(c: Context) = canliGerekli(Motor.durum.value.canliWidget, MiniWidget.varMi(c), PanoWidget.varMi(c))
 
-        /** Anahtar açık ve ana ekranda mini widget varsa servisi başlatır; sistem engellerse sessizce vazgeçer. */
+        /** Widget türlerinden birinin sonuncusu kaldırılınca: diğeri ekrandaysa servis sürer. */
+        fun gereksizseDurdur(c: Context) {
+            Motor.hazirla(c)
+            if (!gerekli(c)) durdur(c)
+        }
+
+        /** Anahtar açık ve ana ekranda mini ya da birleşik widget varsa servisi başlatır; sistem engellerse sessizce vazgeçer. */
         fun dene(c: Context) {
             runCatching {
                 Motor.hazirla(c)

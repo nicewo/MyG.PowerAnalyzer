@@ -23,16 +23,18 @@ class MiniWidget : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context) { CanliWidgetServisi.dene(context) }
-    override fun onDisabled(context: Context) { CanliWidgetServisi.durdur(context) }
+    override fun onDisabled(context: Context) { CanliWidgetServisi.gereksizseDurdur(context) }
 
     companion object {
         private var sonYazi: MiniYazi? = null
 
         fun varMi(c: Context) = AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, MiniWidget::class.java)).isNotEmpty()
 
-        @Synchronized fun guncelle(c: Context, zorla: Boolean = false) {
-            val ornekler = miniOrnekler(Motor.durum.value.gecmis, SystemClock.elapsedRealtime()).ifEmpty { listOfNotNull(Motor.anlik(c)) }
-            val y = miniYazi(ornekler)
+        /** Canlı servis bir kez ölçüp sonucu iki widget'a da verir. */
+        fun olc(c: Context): MiniYazi =
+            miniYazi(miniOrnekler(Motor.durum.value.gecmis, SystemClock.elapsedRealtime()).ifEmpty { listOfNotNull(Motor.anlik(c)) })
+
+        @Synchronized fun guncelle(c: Context, y: MiniYazi = olc(c), zorla: Boolean = false) {
             if (!zorla && y == sonYazi) return
             val ac = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val v = RemoteViews(c.packageName, R.layout.mini_widget)

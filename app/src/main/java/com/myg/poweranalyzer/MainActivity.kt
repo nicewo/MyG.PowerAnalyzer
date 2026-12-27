@@ -36,7 +36,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
         val koyu = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(koyu, koyu)
         Motor.hazirla(this)
+        Hava.hazirla(this)
         setContent {
             MaterialTheme(darkColorScheme(primary = Mavi, onPrimary = Color.White, background = Zemin, surface = Yuzey,
                 surfaceContainer = Yuzey, surfaceContainerHigh = Yuzey2, secondaryContainer = Yuzey2, onSecondaryContainer = Mavi,
@@ -353,6 +356,7 @@ class MainActivity : ComponentActivity() {
             enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
     }
     CanliWidgetKarti(d.canliWidget)
+    HavaKarti()
     UyariKarti(d.uyari)
     AyrintiliModKarti()
     Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
@@ -381,7 +385,40 @@ class MainActivity : ComponentActivity() {
         else if (Build.VERSION.SDK_INT >= 33) izin.launch(Manifest.permission.POST_NOTIFICATIONS)
         else CanliWidgetServisi.dene(c)
     }
-    Not("Ana ekrana eklediğin Mini güç widget'ı için. Açıkken: ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir.")
+    Not("Ana ekrandaki \"Mini güç\" ve \"Saat ve güç\" widget'ları için. Açıkken: güç ve akım, ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir. Saat her durumda doğru yürür.")
+}
+
+@Composable private fun HavaKarti() = Kart {
+    val c = LocalContext.current
+    val kapsam = rememberCoroutineScope()
+    val secili by Hava.sehir.collectAsStateWithLifecycle()
+    var ad by rememberSaveable { mutableStateOf("") }
+    var sonuclar by remember { mutableStateOf(emptyList<Sehir>()) }
+    var mesaj by remember { mutableStateOf<String?>(null) }
+    var araniyor by remember { mutableStateOf(false) }
+    Text("Hava durumu", color = Metin, fontWeight = FontWeight.SemiBold)
+    Not(secili?.let { "Seçili şehir: ${it.tamAd}" } ?: "\"Saat ve güç\" widget'ında hava durumunu görmek için şehir seç. Konum izni istenmez.")
+    OutlinedTextField(ad, { ad = it }, Modifier.fillMaxWidth(), label = { Text("Şehir") }, singleLine = true)
+    Button({
+        araniyor = true; mesaj = null; sonuclar = emptyList()
+        kapsam.launch {
+            try {
+                sonuclar = Hava.ara(ad.trim())
+                if (sonuclar.isEmpty()) mesaj = "Şehir bulunamadı."
+            } catch (e: IOException) {
+                mesaj = "Aranamadı. İnternet bağlantısını kontrol edip yeniden dene."
+            } finally {
+                araniyor = false
+            }
+        }
+    }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !araniyor && ad.trim().length >= 2) { Text(if (araniyor) "Aranıyor…" else "Ara") }
+    mesaj?.let { Not(it, Turuncu) }
+    sonuclar.forEach { s ->
+        TextButton({ Hava.sec(c, s); sonuclar = emptyList(); ad = "" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(s.tamAd, Modifier.fillMaxWidth())
+        }
+    }
+    Text("Hava verisi: Open-Meteo.com", color = Soluk, fontSize = 12.sp)
 }
 
 @Composable private fun UyariKarti(a: UyariAyar) = Kart {
