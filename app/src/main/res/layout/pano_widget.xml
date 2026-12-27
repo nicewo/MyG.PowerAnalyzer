@@ -3,7 +3,8 @@
      alt çizgisine hizalar. Yazı boyutlarını ve yay bitmap'ini PanoWidget verir; bitmap iki satırın ortasına göre çizilir
      ve hücresinden taşabilir (clipChildren). Boşluklar PanoPlan.kt içindeki sabitlerle aynı olmalı. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/pano_kok"
+    android:id="@android:id/background"
+    android:clipToOutline="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipChildren="false"

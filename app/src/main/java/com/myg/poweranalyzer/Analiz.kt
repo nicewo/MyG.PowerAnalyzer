@@ -15,29 +15,41 @@ data class Olcum(
  * Üreticiler akımı farklı birimde (µA / mA) ve farklı işaretle verir; ikisi de ölçümden öğrenilir.
  * Ekran açık bir telefon her zaman 20 mA'den fazla çektiği için 20000'i hiç geçmeyen değer mA'dir.
  *
- * İşaret: fişsizken görülen işaret harcamadır ([ters] = harcama artı yazılıyor). Bazı telefonlar yön vermez, şarjda da
- * harcamada da artı yazar. Şarjda zıt işaret görülene kadar ([yonlu] = false) yön şarj durumundan alınır.
+ * İşaret iki kesin durumdan öğrenilir (+1 / -1, 0 = henüz bilinmiyor):
+ * [sarjYonu] güçlü şarjdan: telefon tek başına bu kadar akım çekemez, akım bataryaya giriyordur.
+ * [bosYonu] fişsizken: akım bataryadan çıkıyordur. İkisi aynıysa telefon yön vermiyordur, yön şarj durumundan alınır.
+ * Zayıf USB şarjı kanıt sayılmaz; orada akım iki yöne de akabilir.
  */
-class AkimCozucu(var enBuyukHam: Long = 0, var ters: Boolean? = null, var yonlu: Boolean = false) {
-    private var artiSay = 0
-    private var eksiSay = 0
-    private var zitSay = 0
+class AkimCozucu(var enBuyukHam: Long = 0, var sarjYonu: Int = 0, var bosYonu: Int = 0) {
+    private var fissiz = 0
+    private var bosSira = 0
+    private var sarjSira = 0
+
+    /** Aynı işaret art arda kaç kez geldi (+/-). */
+    private fun say(sira: Int, mA: Double) = if (mA > 0) maxOf(sira, 0) + 1 else minOf(sira, 0) - 1
 
     fun coz(ham: Long, takili: Boolean, sarjda: Boolean): Double {
         enBuyukHam = max(enBuyukHam, abs(ham))
         val mA = if (enBuyukHam < 20_000) ham.toDouble() else ham / 1000.0
         if (!takili) {
-            zitSay = 0
-            // Fiş çekilince değer birkaç saniye gecikebilir: art arda 10 aynı işaret beklenir. Yön kesinleştiyse değişmez
-            if (mA > 20) { artiSay++; eksiSay = 0 } else if (mA < -20) { eksiSay++; artiSay = 0 }
-            if (!yonlu) { if (artiSay >= 10) ters = true; if (eksiSay >= 10) ters = false }
+            sarjSira = 0
+            // Sensör fiş çekildikten sonra bir süre eski şarj akımını verebilir: ilk 20 ölçüm kanıt sayılmaz
+            if (++fissiz > 20 && abs(mA) > 20) {
+                bosSira = say(bosSira, mA)
+                if (abs(bosSira) >= 10) bosYonu = if (bosSira > 0) 1 else -1
+            }
             return -abs(mA) // fişsiz telefon şarj olamaz
         }
-        artiSay = 0; eksiSay = 0
-        val t = ters ?: return if (sarjda && mA < 0) -mA else mA
-        val v = if (t) -mA else mA
-        if (sarjda && v > 20) { if (++zitSay >= 10) yonlu = true } else zitSay = 0
-        return if (yonlu) v else if (sarjda) abs(mA) else v
+        fissiz = 0; bosSira = 0
+        if (sarjda && abs(mA) >= 1500) {
+            sarjSira = say(sarjSira, mA)
+            if (abs(sarjSira) >= 5) sarjYonu = if (sarjSira > 0) 1 else -1
+        } else sarjSira = 0
+        val yon = if (sarjYonu != 0) sarjYonu else -bosYonu
+        val yonsuz = sarjYonu != 0 && sarjYonu == bosYonu
+        // Yön bilinmiyor ya da yalnız fişsizden tahmin ediliyorsa şarj durumuna güvenilir
+        if (sarjda && (yonsuz || sarjYonu == 0)) return abs(mA)
+        return if (yonsuz) -abs(mA) else if (yon == 0) mA else mA * yon
     }
 }
 

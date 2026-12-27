@@ -66,14 +66,13 @@ class PanoWidget : AppWidgetProvider() {
             val gok = Hava.sehir.value?.let { gokDurumu(System.currentTimeMillis(), it.enlem, it.boylam) }
             val yonetici = AppWidgetManager.getInstance(c)
             for (id in ids) {
-                val b = boyutlar(yonetici.getAppWidgetOptions(id))
+                val b = listOf(dikEkranBoyutu(boyutlar(yonetici.getAppWidgetOptions(id))))
                 val yeni = Gonderilen(b, b.map { cizim(c, it, gok, hava) }, y)
                 val eski = gonderilenler[id]
                 if (!zorla && yeni == eski) continue
-                // Parça, ekrandaki düzenle aynı boyut listesini taşımalı; yoksa launcher boş düzen açar
                 if (!zorla && eski != null && yeni.copy(yazi = eski.yazi) == eski)
-                    yonetici.partiallyUpdateAppWidget(id, birlestir(b) { gucParcasi(c, b[it], y) })
-                else yonetici.updateAppWidget(id, birlestir(b) { tamami(c, yeni.cizimler[it], gok, y, b.size) })
+                    yonetici.partiallyUpdateAppWidget(id, gucParcasi(c, b[0], y))
+                else yonetici.updateAppWidget(id, tamami(c, yeni.cizimler[0], gok, y, b.size))
                 gonderilenler[id] = yeni
             }
             bitmapler.keys.retainAll(gonderilenler.values.flatMap { it.cizimler }.toSet())
@@ -94,12 +93,12 @@ class PanoWidget : AppWidgetProvider() {
                 if (hava == null) "Hava verisi yok" else listOfNotNull(tur?.ad, derece).joinToString(", "))
         }
 
-        /** [kur] boyutun listedeki sırasını alır. */
-        private fun birlestir(boyutlar: List<Boyut>, kur: (Int) -> RemoteViews): RemoteViews =
-            if (Build.VERSION.SDK_INT >= 31) RemoteViews(boyutlar.withIndex().associate { (n, b) -> SizeF(b.genislik, b.yukseklik) to kur(n) })
-            else kur(0)
+        /**
+         * Tek düzen gönderilir. Boyut eşlemeli (çok düzenli) RemoteViews'ta sistem parça güncellemesini saklanan görünüme
+         * işlemiyor, widget eski değerde takılı kalıyordu.
+         */
+        private fun dikEkranBoyutu(l: List<Boyut>) = l.minBy { it.genislik }
 
-        /** İlk sıradaki dik ekran ölçüsüdür. */
         private fun boyutlar(o: Bundle): List<Boyut> {
             if (Build.VERSION.SDK_INT >= 31) {
                 @Suppress("DEPRECATION") val s = o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
@@ -112,7 +111,7 @@ class PanoWidget : AppWidgetProvider() {
                 b(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
             ).filter { it.genislik > 0 && it.yukseklik > 0 }.distinct()
                 // Launcher ölçü bildirmediyse
-                .ifEmpty { listOf(Boyut(250f, 50f), Boyut(110f, 40f), Boyut(340f, 80f), Boyut(110f, 110f)) }
+                .ifEmpty { listOf(Boyut(250f, 50f)) }
         }
 
         private fun gorunum(c: Context, dikey: Boolean) = RemoteViews(c.packageName, if (dikey) R.layout.pano_widget_dikey else R.layout.pano_widget)
@@ -171,7 +170,8 @@ class PanoWidget : AppWidgetProvider() {
             val saatAc = ac(3, SaatAcici::class.java)
             val uygulama = ac(0, MainActivity::class.java)
             val havaAc = PendingIntent.getActivity(c, 4, Intent(c, MainActivity::class.java).putExtra(MainActivity.HAVA_AC, true), PendingIntent.FLAG_IMMUTABLE)
-            v.setOnClickPendingIntent(R.id.pano_kok, uygulama)
+            // Kök bu kimlikle ve clipToOutline ile sistemin köşe yuvarlamasından çıkar; yoksa köşedeki yazılar kesiliyor
+            v.setOnClickPendingIntent(android.R.id.background, uygulama)
             v.setOnClickPendingIntent(R.id.pano_sehir, havaAc)
             // Küçük yazıyı tutturmak gerekmesin: şehir yokken bütün orta bölüm karta gider
             v.setOnClickPendingIntent(R.id.pano_yay, if (gok == null) havaAc else uygulama)

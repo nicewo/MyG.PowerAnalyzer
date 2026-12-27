@@ -10,34 +10,39 @@ class AnalizTest {
     @Test fun lk7kWatt() = assertEquals(12.27, o().watt!!, 0.01)
     @Test fun mikroAmper() = assertEquals(3189.1, AkimCozucu().coz(3189100, true, true), 0.01)
     @Test fun miliAmper() = assertEquals(1500.0, AkimCozucu().coz(1500, true, true), 0.01)
-    @Test fun tersIsaretOgrenilir() {
+    private fun AkimCozucu.fissiz(n: Int, ham: Long) = repeat(n) { assertTrue(coz(ham, false, false) < 0) }
+    private fun AkimCozucu.sarj(n: Int, ham: Long) = repeat(n) { coz(ham, true, true) }
+
+    @Test fun tersIsaretliTelefon() {
         val a = AkimCozucu()
-        repeat(10) { a.coz(400_000, false, false) }
-        assertEquals(true, a.ters)
+        a.sarj(5, -3_000_000); a.fissiz(40, 400_000)
         assertEquals(2000.0, a.coz(-2_000_000, true, true), 0.01)
+        assertEquals(-300.0, a.coz(300_000, true, true), 0.01) // zayıf USB, batarya boşalıyor
     }
-    @Test fun fisCekilinceGecikmeYaniltmaz() {
+    @Test fun olaganIsaretliTelefon() {
         val a = AkimCozucu()
-        repeat(4) { assertEquals(-3000.0, a.coz(3_000_000, false, false), 0.01) }
-        repeat(10) { a.coz(-400_000, false, false) }
-        assertEquals(false, a.ters)
-    }
-    @Test fun yonluTelefondaFisteBosalmaEksiGorunur() {
-        val a = AkimCozucu()
-        repeat(10) { a.coz(-400_000, false, false) }
-        repeat(10) { a.coz(2_000_000, true, true) }
-        assertTrue(a.yonlu)
+        a.sarj(5, 3_000_000); a.fissiz(15, 3_000_000); a.fissiz(40, -400_000) // önce geciken değerler
+        assertEquals(1, a.sarjYonu); assertEquals(-1, a.bosYonu)
+        assertEquals(330.0, a.coz(330_000, true, true), 0.01)
         assertEquals(-300.0, a.coz(-300_000, true, true), 0.01)
-        repeat(15) { a.coz(3_000_000, false, false) } // uzun gecikme öğrenilen yönü bozmaz
-        assertEquals(2000.0, a.coz(2_000_000, true, true), 0.01)
     }
-    @Test fun yonsuzTelefonSarjdaArtiHarcamadaEksi() {
+    @Test fun zayifUsbYonuBozmaz() {
         val a = AkimCozucu()
-        repeat(3) {
-            repeat(12) { assertEquals(900.0, a.coz(900_000, true, true), 0.01) }
-            repeat(12) { assertEquals(-900.0, a.coz(900_000, false, false), 0.01) }
-        }
-        assertFalse(a.yonlu)
+        a.sarj(5, 3_000_000); a.sarj(50, -300_000)
+        assertEquals(1, a.sarjYonu)
+        assertEquals(330.0, a.coz(330_000, true, true), 0.01)
+    }
+    @Test fun yonBilinmezkenSarjArtidir() {
+        val a = AkimCozucu()
+        assertEquals(330.0, a.coz(330_000, true, true), 0.01)
+        a.fissiz(40, 400_000)
+        assertEquals(330.0, a.coz(330_000, true, true), 0.01)
+    }
+    @Test fun yonsuzTelefon() {
+        val a = AkimCozucu()
+        repeat(3) { a.sarj(12, 2_000_000); a.fissiz(40, 900_000) }
+        assertEquals(900.0, a.coz(900_000, true, true), 0.01)
+        assertEquals(-900.0, a.coz(900_000, true, false), 0.01)
     }
     @Test fun sayacOnKat() = assertEquals(1200.0 to 10, Analiz.sayacMah(120_000, 15, 8000))
     @Test fun sayacNormal() = assertEquals(2500.0 to 1, Analiz.sayacMah(2_500_000, 50, 5000))

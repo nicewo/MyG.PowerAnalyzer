@@ -50,7 +50,7 @@ object Motor {
     @Synchronized fun hazirla(ctx: Context) {
         if (::c.isInitialized) return
         c = ctx.applicationContext
-        cozucu = AkimCozucu(ayar.getLong("enBuyukHam", 0), if (ayar.contains("ters")) ayar.getBoolean("ters", false) else null, ayar.getBoolean("yonlu", false))
+        cozucu = AkimCozucu(ayar.getLong("enBuyukHam", 0), ayar.getInt("sarjYonu", 0), ayar.getInt("bosYonu", 0))
         val lk7k = Build.MODEL.contains("LK7k", true)
         durum.update {
             it.copy(
@@ -111,11 +111,11 @@ object Motor {
         val fis = e(BatteryManager.EXTRA_PLUGGED)
         val kod = e(BatteryManager.EXTRA_STATUS)
         val ham = uzun(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)?.let { if (it == Int.MIN_VALUE.toLong()) null else it }
-        val eskiTers = cozucu.ters; val eskiYon = cozucu.yonlu; val eskiBuyuk = cozucu.enBuyukHam
+        val eskiSarj = cozucu.sarjYonu; val eskiBos = cozucu.bosYonu; val eskiBuyuk = cozucu.enBuyukHam
         val sarjda = kod == BatteryManager.BATTERY_STATUS_CHARGING
         val mA = ham?.takeIf { it != 0L || cozucu.enBuyukHam > 0 }?.let { cozucu.coz(it, fis != 0, sarjda) }
-        if (eskiTers != cozucu.ters || eskiYon != cozucu.yonlu || (eskiBuyuk < 20_000 && cozucu.enBuyukHam > eskiBuyuk))
-            ayar.edit { putLong("enBuyukHam", cozucu.enBuyukHam); cozucu.ters?.let { putBoolean("ters", it) }; putBoolean("yonlu", cozucu.yonlu) }
+        if (eskiSarj != cozucu.sarjYonu || eskiBos != cozucu.bosYonu || (eskiBuyuk < 20_000 && cozucu.enBuyukHam > eskiBuyuk))
+            ayar.edit { putLong("enBuyukHam", cozucu.enBuyukHam); putInt("sarjYonu", cozucu.sarjYonu); putInt("bosYonu", cozucu.bosYonu) }
         val o = Olcum(
             System.currentTimeMillis(), SystemClock.elapsedRealtime(), mA,
             e(BatteryManager.EXTRA_VOLTAGE).let { if (it in 1..10) it * 1000 else it },

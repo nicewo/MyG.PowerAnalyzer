@@ -42,7 +42,8 @@ class MiniWidget : AppWidgetProvider() {
             v.setTextColor(R.id.mini_watt, y.renk)
             v.setTextViewText(R.id.mini_akim, y.akim)
             v.setTextColor(R.id.mini_akim, y.renk)
-            v.setOnClickPendingIntent(R.id.mini_kok, ac)
+            // Kök bu kimlikle ve clipToOutline ile sistemin köşe yuvarlamasından çıkar; yoksa köşedeki yazılar kesiliyor
+            v.setOnClickPendingIntent(android.R.id.background, ac)
             AppWidgetManager.getInstance(c).updateAppWidget(ComponentName(c, MiniWidget::class.java), v)
             sonYazi = y
         }
