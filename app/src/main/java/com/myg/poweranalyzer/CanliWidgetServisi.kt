@@ -7,14 +7,25 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 
-fun canliGerekli(anahtar: Boolean, mini: Boolean, pano: Boolean) = anahtar && (mini || pano)
+const val CANLI_BEKLEME_MS = 120_000L
+
+/**
+ * Servis başlamalı ya da sürmeli mi. [arkaPlandaMs] uygulama ön plandayken null.
+ * Widget yokken de uygulama açıkken ve arka plana geçtikten sonraki 2 dakikada çalışır; widget eklenince hazır olsun.
+ */
+fun canliGerekli(anahtar: Boolean, mini: Boolean, pano: Boolean, arkaPlandaMs: Long? = CANLI_BEKLEME_MS) =
+    anahtar && (mini || pano || arkaPlandaMs == null || arkaPlandaMs < CANLI_BEKLEME_MS)
 
 /** Mini ve birleşik widget'ı yalnız ekran açıkken yeniler. Wake lock almaz; ekran kapalıyken hiç ölçmez. */
 class CanliWidgetServisi : Service() {
@@ -35,12 +46,13 @@ class CanliWidgetServisi : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         Motor.hazirla(this)
-        if (i?.action == KAPAT) { Motor.canliWidgetAyarla(false); stopSelf(); return START_NOT_STICKY }
+        if (i?.action == KAPAT) { Motor.canliWidgetAyarla(false); baslamadi.value = false; stopSelf(); return START_NOT_STICKY }
         val basladi = runCatching {
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel(KANAL, "Canlı widget", NotificationManager.IMPORTANCE_MIN))
             ServiceCompat.startForeground(this, 2, bildirim(), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         }.isSuccess
+        baslamadi.value = !basladi
         // Sistem izin vermediyse uygulama açılınca yeniden denenir
         if (!basladi || !gerekli(this)) { stopSelf(); return START_NOT_STICKY }
         if (!acik) {
@@ -100,7 +112,31 @@ class CanliWidgetServisi : Service() {
         private const val KAPAT = "kapat"
         private const val KANAL = "canli_widget"
 
-        private fun gerekli(c: Context) = canliGerekli(Motor.durum.value.canliWidget, MiniWidget.varMi(c), PanoWidget.varMi(c))
+        /** Son başlatma denemesi sistemce engellendiyse true; Batarya sekmesindeki kart gösterir. */
+        val baslamadi = MutableStateFlow(false)
+
+        private val ana by lazy { Handler(Looper.getMainLooper()) }
+        private var denetim: Runnable? = null
+
+        /** Arka plana geçiş anı; ön plandayken null. Etkinlik hiç açılmamış süreçte bekleme dolmuş sayılır. */
+        private var arkaPlanAni: Long? = -CANLI_BEKLEME_MS
+
+        private fun gerekli(c: Context) = canliGerekli(Motor.durum.value.canliWidget, MiniWidget.varMi(c), PanoWidget.varMi(c),
+            arkaPlanAni?.let { SystemClock.elapsedRealtime() - it })
+
+        fun onPlanaGecti(c: Context) {
+            denetim?.let { ana.removeCallbacks(it) }
+            arkaPlanAni = null
+            dene(c)
+        }
+
+        /** 2 dakika sonra hâlâ widget yoksa servis kapanır. */
+        fun arkaPlanaGecti(c: Context) {
+            val uygulama = c.applicationContext
+            arkaPlanAni = SystemClock.elapsedRealtime()
+            denetim?.let { ana.removeCallbacks(it) }
+            denetim = Runnable { gereksizseDurdur(uygulama) }.also { ana.postDelayed(it, CANLI_BEKLEME_MS) }
+        }
 
         /** Widget türlerinden birinin sonuncusu kaldırılınca: diğeri ekrandaysa servis sürer. */
         fun gereksizseDurdur(c: Context) {
@@ -108,12 +144,12 @@ class CanliWidgetServisi : Service() {
             if (!gerekli(c)) durdur(c)
         }
 
-        /** Anahtar açık ve ana ekranda mini ya da birleşik widget varsa servisi başlatır; sistem engellerse sessizce vazgeçer. */
+        /** [canliGerekli] ise servisi başlatır; sistem engellerse [baslamadi] işaretlenir. */
         fun dene(c: Context) {
             runCatching {
                 Motor.hazirla(c)
                 if (gerekli(c)) ContextCompat.startForegroundService(c, Intent(c, CanliWidgetServisi::class.java))
-            }
+            }.onFailure { baslamadi.value = true }
         }
 
         fun durdur(c: Context) { c.stopService(Intent(c, CanliWidgetServisi::class.java)) }

@@ -16,6 +16,17 @@ class PanoPlanTest {
         assertFalse(canliGerekli(false, mini = true, pano = true))
     }
 
+    @Test fun servisWidgetsiz() {
+        fun g(anahtar: Boolean, arkaPlandaMs: Long?, widget: Boolean = false) = canliGerekli(anahtar, widget, false, arkaPlandaMs)
+        assertTrue(g(true, null))
+        assertTrue(g(true, 0))
+        assertTrue(g(true, CANLI_BEKLEME_MS - 1))
+        assertFalse(g(true, CANLI_BEKLEME_MS))
+        assertTrue(g(true, CANLI_BEKLEME_MS, widget = true))
+        assertFalse(g(false, null))
+        assertFalse(g(false, 0, widget = true))
+    }
+
     @Test fun duzen() {
         assertFalse(panoDikey(Boyut(270f, 90f)))
         assertFalse(panoDikey(Boyut(170f, 90f)))
