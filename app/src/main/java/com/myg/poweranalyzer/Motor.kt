@@ -19,17 +19,6 @@ import kotlin.math.max
 
 data class Ozellik(val ad: String, val deger: String)
 
-data class TestSonucu(val id: Long, val ad: String, val watt: Double, val enCok: Double, val mA: Double, val mV: Int, val seviye: Int, val sicaklik: Double)
-
-data class Oturum(
-    val id: Long, val sureSn: Long = 0, val bosSn: Long = 0, val ilkSeviye: Int = 0, val sonSeviye: Int = 0,
-    val mAh: Double = 0.0, val wh: Double = 0.0, val enCokW: Double = 0.0, val enCokC: Double = 0.0,
-    val acikSn: Double = 0.0, val acikWh: Double = 0.0, val kapaliSn: Double = 0.0, val kapaliWh: Double = 0.0,
-    val kapasite: Double? = null,
-) {
-    val ortW get() = (acikSn + kapaliSn).let { if (it > 0) wh * 3600 / it else 0.0 }
-}
-
 data class Durum(
     val son: Olcum? = null, val gecmis: List<Olcum> = emptyList(), val isi: Int = 0,
     val ozellikler: List<Ozellik> = emptyList(),
@@ -52,10 +41,8 @@ object Motor {
     private lateinit var cozucu: AkimCozucu
     private var dongu: Job? = null
     private var kullanan = 0
-    private var testAd = ""
-    private var testBitis = 0L
-    private val testOrnek = mutableListOf<Olcum>()
-    private val olcer = KapasiteOlcer()
+    private val test = AdaptorTesti()
+    private val hesap = KayitHesabi()
     private var sonYazma = 0L
 
     @Synchronized fun hazirla(ctx: Context) {
@@ -134,23 +121,18 @@ object Motor {
     // --- Adaptör / kablo testi ---
     fun testBaslat(ad: String) {
         if (durum.value.son?.takili != true) { durum.update { it.copy(testHata = "Önce şarj aletini tak.") }; return }
-        synchronized(testOrnek) { testOrnek.clear(); testAd = ad.ifBlank { "Adsız test" }; testBitis = SystemClock.elapsedRealtime() + 30_000 }
-        durum.update { it.copy(testKalan = 30, testHata = null) }
+        test.basla(ad, SystemClock.elapsedRealtime())
+        durum.update { it.copy(testKalan = AdaptorTesti.SURE_SN, testHata = null) }
     }
 
     fun testIptal() = durum.update { it.copy(testKalan = null) }
 
     private fun testAdimi(o: Olcum) {
         if (durum.value.testKalan == null) return
-        if (!o.takili) { durum.update { it.copy(testKalan = null, testHata = "Şarj kesildi, test iptal edildi.") }; return }
-        val sonuc = synchronized(testOrnek) {
-            testOrnek += o
-            val kalan = ((testBitis - o.sayac) / 1000).toInt()
-            if (kalan > 0) { durum.update { it.copy(testKalan = kalan) }; return }
-            // İlk 10 sn protokol anlaşması ve rampa olabilir, ortalamaya girmez
-            val d = testOrnek.filter { it.sayac > testBitis - 20_000 && it.watt != null }
-            if (d.isEmpty()) null else TestSonucu(o.zaman, testAd, d.map { it.watt!! }.average(), d.maxOf { it.watt!! },
-                d.map { it.mA!! }.average(), d.map { it.mV }.average().toInt(), o.seviye, o.sicaklik)
+        val sonuc = when (val a = test.ekle(o)) {
+            AdaptorTesti.Adim.FisCekildi -> { durum.update { it.copy(testKalan = null, testHata = "Şarj kesildi, test iptal edildi.") }; return }
+            is AdaptorTesti.Adim.Suruyor -> { durum.update { it.copy(testKalan = a.kalanSn) }; return }
+            is AdaptorTesti.Adim.Bitti -> a.sonuc
         }
         durum.update {
             if (sonuc == null) it.copy(testKalan = null, testHata = "Telefon akım değeri vermiyor.")
@@ -175,7 +157,7 @@ object Motor {
 
     fun kayitBaslat() {
         if (durum.value.kayit != null) return
-        olcer.sifirla(); sonYazma = 0
+        hesap.sifirla(); sonYazma = 0
         val id = System.currentTimeMillis()
         csv(id).writeText("\uFEFFzaman;seviye_%;akim_mA;voltaj_mV;guc_W;sicaklik_C;kaynak;ekran\n")
         durum.update { it.copy(kayit = Oturum(id, ilkSeviye = it.son?.seviye ?: -1)) }
@@ -194,23 +176,12 @@ object Motor {
 
     private fun kayitAdimi(once: Olcum?, o: Olcum) {
         val k = durum.value.kayit ?: return
-        val sn = if (once == null || once.zaman < k.id) 0.0 else (o.sayac - once.sayac) / 1000.0
-        var y = k.copy(sureSn = (o.zaman - k.id) / 1000, sonSeviye = o.seviye, enCokC = max(k.enCokC, o.sicaklik),
-            ilkSeviye = if (k.ilkSeviye < 0) o.seviye else k.ilkSeviye)
-        val w = o.watt
-        if (sn > 10) { // telefon uyudu: bu aralık ölçülmedi, uydurulmaz
-            olcer.sifirla(); y = y.copy(bosSn = k.bosSn + sn.toLong())
-        } else if (w != null && sn > 0) {
-            val dMah = o.mA!! * sn / 3600; val dWh = w * sn / 3600
-            olcer.ekle(o.seviye, dMah)
-            y = y.copy(mAh = k.mAh + dMah, wh = k.wh + dWh, enCokW = max(k.enCokW, kotlin.math.abs(w)), kapasite = olcer.tahmin ?: k.kapasite)
-            y = if (o.ekranAcik) y.copy(acikSn = k.acikSn + sn, acikWh = k.acikWh + dWh) else y.copy(kapaliSn = k.kapaliSn + sn, kapaliWh = k.kapaliWh + dWh)
-        }
+        val y = hesap.ekle(k, once, o)
         durum.update { if (it.kayit?.id == k.id) it.copy(kayit = y) else it }
         if (o.sayac - sonYazma >= 5000) {
             sonYazma = o.sayac
             val t = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(o.zaman)
-            csv(k.id).appendText("$t;${o.seviye};${o.mA?.tr(0) ?: ""};${o.mV};${w?.tr(2) ?: ""};${o.sicaklik.tr(1)};${o.kaynak};${if (o.ekranAcik) "açık" else "kapalı"}\n")
+            csv(k.id).appendText("$t;${o.seviye};${o.mA?.tr(0) ?: ""};${o.mV};${o.watt?.tr(2) ?: ""};${o.sicaklik.tr(1)};${o.kaynak};${if (o.ekranAcik) "açık" else "kapalı"}\n")
             if (y.sureSn >= 5) oturumYaz(y) // süreç öldürülürse kayıt kaybolmasın
         }
     }
