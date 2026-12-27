@@ -23,12 +23,13 @@ data class Sehir(val ad: String, val il: String?, val ulke: String?, val enlem: 
     val tamAd: String get() = listOfNotNull(ad, il.takeIf { it != ad }, ulke).joinToString(", ")
 }
 
-data class HavaVerisi(val derece: Double, val kod: Int, val gunduz: Boolean, val zaman: Long)
+data class HavaVerisi(val derece: Double, val kod: Int, val zaman: Long)
 
 enum class HavaSimgesi(val ad: String, @DrawableRes val cizim: Int) {
     GUNES("Açık", R.drawable.hava_gunes),
     AY("Açık, gece", R.drawable.hava_ay),
     PARCALI("Parçalı bulutlu", R.drawable.hava_parcali),
+    PARCALI_GECE("Parçalı bulutlu", R.drawable.hava_parcali_gece),
     BULUT("Bulutlu", R.drawable.hava_bulut),
     SIS("Sisli", R.drawable.hava_sis),
     YAGMUR("Yağmurlu", R.drawable.hava_yagmur),
@@ -36,10 +37,10 @@ enum class HavaSimgesi(val ad: String, @DrawableRes val cizim: Int) {
     FIRTINA("Fırtınalı", R.drawable.hava_firtina),
 }
 
-/** WMO hava kodu → simge; bilinmeyen kodda null (yalnız derece görünür). */
+/** WMO hava kodu → simge; bilinmeyen kodda null (yalnız derece görünür). [gunduz] güneş hesabından gelir. */
 fun havaSimgesi(kod: Int, gunduz: Boolean): HavaSimgesi? = when (kod) {
     0, 1 -> if (gunduz) HavaSimgesi.GUNES else HavaSimgesi.AY
-    2 -> HavaSimgesi.PARCALI
+    2 -> if (gunduz) HavaSimgesi.PARCALI else HavaSimgesi.PARCALI_GECE
     3 -> HavaSimgesi.BULUT
     45, 48 -> HavaSimgesi.SIS
     in 51..67, in 80..82 -> HavaSimgesi.YAGMUR
@@ -60,7 +61,7 @@ fun havaIstekZamani(son: Long, simdi: Long) = simdi < son || simdi - son >= ISTE
 /** Open-Meteo forecast yanıtı; bozuksa ya da sıcaklık yoksa null. */
 fun havaCoz(json: String, zaman: Long): HavaVerisi? = runCatching {
     val g = JSONObject(json).getJSONObject("current")
-    HavaVerisi(g.getDouble("temperature_2m"), g.optInt("weather_code", -1), g.optInt("is_day", 1) != 0, zaman)
+    HavaVerisi(g.getDouble("temperature_2m"), g.optInt("weather_code", -1), zaman)
 }.getOrNull()
 
 /** Open-Meteo geocoding yanıtı. Sonuç yoksa "results" alanı hiç gelmez; adı ya da koordinatı eksik kayıt atlanır. */
@@ -77,7 +78,7 @@ fun sehirleriCoz(json: String): List<Sehir> {
 
 @SuppressLint("StaticFieldLeak") // yalnızca applicationContext tutulur
 object Hava {
-    /** Seçili şehir; yoksa widget'ta hava alanı görünmez. */
+    /** Seçili şehir; yoksa widget'ta "Şehir seç" yazar. */
     val sehir = MutableStateFlow<Sehir?>(null)
     private val kapsam = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var c: Context
@@ -98,7 +99,7 @@ object Hava {
     @Synchronized fun son(ctx: Context): HavaVerisi? {
         hazirla(ctx)
         if (sehir.value == null || !ayar.contains("zaman")) return null
-        return HavaVerisi(ayar.getFloat("derece", 0f).toDouble(), ayar.getInt("kod", -1), ayar.getBoolean("gunduz", true), ayar.getLong("zaman", 0))
+        return HavaVerisi(ayar.getFloat("derece", 0f).toDouble(), ayar.getInt("kod", -1), ayar.getLong("zaman", 0))
             .takeIf { havaTaze(it.zaman, System.currentTimeMillis()) }
     }
 
@@ -126,9 +127,10 @@ object Hava {
     private fun cek(s: Sehir): Job {
         ayar.edit { putLong("deneme", System.currentTimeMillis()) }
         return kapsam.launch {
+            runCatching { PanoWidget.guncelle(c) } // yeni şehrin yayı ağı beklemez
             // İnternet yoksa son değer kalır
             runCatching {
-                val json = indir("https://api.open-meteo.com/v1/forecast?latitude=${s.enlem}&longitude=${s.boylam}&current=temperature_2m,weather_code,is_day")
+                val json = indir("https://api.open-meteo.com/v1/forecast?latitude=${s.enlem}&longitude=${s.boylam}&current=temperature_2m,weather_code")
                 havaCoz(json, System.currentTimeMillis())?.let { sakla(s, it) }
             }
             runCatching { PanoWidget.guncelle(c) }
@@ -138,7 +140,7 @@ object Hava {
     /** İstek sürerken başka şehir seçildiyse sonuç atılır. */
     @Synchronized private fun sakla(s: Sehir, h: HavaVerisi) {
         if (sehir.value != s) return
-        ayar.edit { putFloat("derece", h.derece.toFloat()); putInt("kod", h.kod); putBoolean("gunduz", h.gunduz); putLong("zaman", h.zaman) }
+        ayar.edit { putFloat("derece", h.derece.toFloat()); putInt("kod", h.kod); putLong("zaman", h.zaman) }
     }
 
     /** Ağ hatasında istisna; sonuç yoksa boş liste. */

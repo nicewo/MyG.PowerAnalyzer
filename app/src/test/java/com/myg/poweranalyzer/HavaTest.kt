@@ -11,6 +11,7 @@ class HavaTest {
         assertEquals(HavaSimgesi.AY, havaSimgesi(0, false))
         assertEquals(HavaSimgesi.AY, havaSimgesi(1, false))
         assertEquals(HavaSimgesi.PARCALI, havaSimgesi(2, true))
+        assertEquals(HavaSimgesi.PARCALI_GECE, havaSimgesi(2, false))
         assertEquals(HavaSimgesi.BULUT, havaSimgesi(3, false))
         listOf(45, 48).forEach { assertEquals(HavaSimgesi.SIS, havaSimgesi(it, true)) }
         listOf(51, 57, 61, 65, 67, 80, 82).forEach { assertEquals(HavaSimgesi.YAGMUR, havaSimgesi(it, true)) }
@@ -39,9 +40,9 @@ class HavaTest {
     }
 
     @Test fun havaJson() {
-        assertEquals(HavaVerisi(3.7, 61, false, 9), havaCoz("""{"current":{"time":"2026-12-27T20:15","temperature_2m":3.7,"weather_code":61,"is_day":0}}""", 9))
-        assertEquals(HavaVerisi(-2.0, -1, true, 9), havaCoz("""{"current":{"temperature_2m":-2}}""", 9))
-        assertNull(havaCoz("""{"current":{"weather_code":61,"is_day":1}}""", 9))
+        assertEquals(HavaVerisi(3.7, 61, 9), havaCoz("""{"current":{"time":"2026-12-27T20:15","temperature_2m":3.7,"weather_code":61}}""", 9))
+        assertEquals(HavaVerisi(-2.0, -1, 9), havaCoz("""{"current":{"temperature_2m":-2}}""", 9))
+        assertNull(havaCoz("""{"current":{"weather_code":61}}""", 9))
         assertNull(havaCoz("""{"current":{"temperature_2m":null}}""", 9))
         assertNull(havaCoz("""{"error":true}""", 9))
         assertNull(havaCoz("<html>", 9))

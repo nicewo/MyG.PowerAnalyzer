@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 30 dk: hava ve (canlı widget kapalıyken) güç. Saat ve tarih TextClock ile kendiliğinden yürür. -->
+<!-- 30 dk: hava, gök yayı ve (canlı widget kapalıyken) güç. Saat ve tarih TextClock ile kendiliğinden yürür. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp"
+    android:minWidth="250dp"
     android:minHeight="40dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
-    android:targetCellWidth="3"
+    android:targetCellWidth="5"
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"

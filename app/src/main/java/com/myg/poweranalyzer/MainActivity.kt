@@ -14,6 +14,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -36,6 +38,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -61,6 +64,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(koyu, koyu)
         Motor.hazirla(this)
         Hava.hazirla(this)
+        // Ekran dönünce ya da son uygulamalardan açılınca eski istek yinelenmez
+        if (b == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) havaIstegi(intent)
         setContent {
             MaterialTheme(darkColorScheme(primary = Mavi, onPrimary = Color.White, background = Zemin, surface = Yuzey,
                 surfaceContainer = Yuzey, surfaceContainerHigh = Yuzey2, secondaryContainer = Yuzey2, onSecondaryContainer = Mavi,
@@ -69,6 +74,16 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStart() { super.onStart(); Motor.basla(this); CanliWidgetServisi.onPlanaGecti(this); Guncelleyici.denetle(this) }
     override fun onStop() { CanliWidgetServisi.arkaPlanaGecti(this); Motor.birak(); super.onStop() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); havaIstegi(intent) }
+
+    private fun havaIstegi(i: Intent) { if (i.getBooleanExtra(HAVA_AC, false)) havaAc.value = true }
+
+    companion object {
+        /** Intent eki: Batarya sekmesindeki "Hava durumu" kartını aç. */
+        const val HAVA_AC = "hava_ac"
+        /** Kart ekrana gelince false olur. */
+        val havaAc = MutableStateFlow(false)
+    }
 }
 
 @Composable private fun Ana() {
@@ -78,6 +93,8 @@ class MainActivity : ComponentActivity() {
     val g by Guncelleyici.durum.collectAsStateWithLifecycle()
     val c = LocalContext.current
     LaunchedEffect(g.onay) { g.onay?.let { Guncelleyici.onayla(c, it) } }
+    val havaAc by MainActivity.havaAc.collectAsStateWithLifecycle()
+    LaunchedEffect(havaAc) { if (havaAc) { sekme = 3; ayrinti = null } }
     val sekmeler = listOf("Canlı" to R.drawable.ic_canli, "Test" to R.drawable.ic_test, "Kayıt" to R.drawable.ic_kayit, "Batarya" to R.drawable.ic_batarya)
     Scaffold(containerColor = Zemin, bottomBar = {
         NavigationBar(containerColor = Yuzey) {
@@ -390,7 +407,20 @@ class MainActivity : ComponentActivity() {
     Not("Ana ekrandaki \"Mini güç\" ve \"Saat ve güç\" widget'ları için. Açıkken: güç ve akım, ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir. Saat her durumda doğru yürür.")
 }
 
-@Composable private fun HavaKarti() = Kart {
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun HavaKarti() {
+    val yer = remember { BringIntoViewRequester() }
+    val ac by MainActivity.havaAc.collectAsStateWithLifecycle()
+    LaunchedEffect(ac) {
+        if (!ac) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } } // sekme yeni açıldıysa yerleşmesi beklenir
+        yer.bringIntoView()
+        MainActivity.havaAc.value = false
+    }
+    HavaKartiIci(Modifier.bringIntoViewRequester(yer))
+}
+
+@Composable private fun HavaKartiIci(m: Modifier) = Kart(m) {
     val c = LocalContext.current
     val kapsam = rememberCoroutineScope()
     val secili by Hava.sehir.collectAsStateWithLifecycle()

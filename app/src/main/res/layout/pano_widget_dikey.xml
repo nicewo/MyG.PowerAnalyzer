@@ -40,6 +40,28 @@
         android:shadowRadius="6"
         android:textColor="#D9FFFFFF"
         android:textSize="12dp" />
+    <!-- Yer varsa gök yayı, yoksa altındaki küçük hava satırı -->
+    <ImageView
+        android:id="@+id/pano_yay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:scaleType="center"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/pano_sehir"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-condensed"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:shadowColor="#E6000000"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:shadowRadius="6"
+        android:text="Şehir seç"
+        android:textColor="#99FFFFFF"
+        android:textSize="12dp"
+        android:visibility="gone" />
     <LinearLayout
         android:id="@+id/pano_hava"
         android:layout_width="wrap_content"
