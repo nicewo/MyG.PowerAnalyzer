@@ -4,6 +4,7 @@ Telefonun şarj ve tüketim gücünü root olmadan ölçen Android uygulaması.
 - **Test:** adaptör ve kabloları 30 saniyelik ölçümle karşılaştırma
 - **Kayıt:** arka planda uzun kayıt, enerji, gerçek kapasite, ekran açık/kapalı tüketim, CSV
 - **Batarya:** sağlık, döngü, ham değerler
+- **Widget:** 2x2 özet kartı ve arkaplansız 1x1 mini güç/akım (isteğe bağlı canlı yenileme)
 - **Ayrıntılı mod (isteğe bağlı):** Shizuku ile adaptör giriş voltajı, akımı, gücü ve verim
 
 Derleme: `powershell -ExecutionPolicy Bypass -File .\build.ps1`

@@ -26,6 +26,7 @@ data class Durum(
     val kayit: Oturum? = null, val oturumlar: List<Oturum> = emptyList(),
     val kapasiteMah: Int = 0, val enCokW: Int = 0,
     val uyari: UyariAyar = UyariAyar(),
+    val canliWidget: Boolean = false,
 ) {
     /** Son 5 örneğin ortalaması; ekrandaki sayı zıplamasın diye. */
     val ortW: Double? get() = gecmis.takeLast(5).mapNotNull { it.watt }.takeIf { it.isNotEmpty() }?.average()
@@ -42,6 +43,7 @@ object Motor {
     private lateinit var cozucu: AkimCozucu
     private var dongu: Job? = null
     private var kullanan = 0
+    private var adaptorKullanan = 0
     private val test = AdaptorTesti()
     private val hesap = KayitHesabi()
     private var sonYazma = 0L
@@ -56,6 +58,7 @@ object Motor {
                 kapasiteMah = ayar.getInt("kapasite", if (lk7k) 8000 else profilKapasitesi()),
                 enCokW = ayar.getInt("enCokW", if (lk7k) 45 else 0),
                 testler = testleriOku(), oturumlar = oturumlariOku(),
+                canliWidget = ayar.getBoolean("canliWidget", false),
                 uyari = UyariAyar(
                     ayar.getBoolean("uyariHedefAcik", false), ayar.getInt("uyariHedef", 80),
                     ayar.getBoolean("uyariSicaklikAcik", false), ayar.getInt("uyariSicaklik", 43),
@@ -65,14 +68,23 @@ object Motor {
         }
     }
 
-    @Synchronized fun basla(ctx: Context) {
+    /** Her çağrı aynı [adaptor] değeriyle bir [birak] ister. Mini widget adaptör girişini göstermediği için Shizuku'yu çalıştırmaz. */
+    @Synchronized fun basla(ctx: Context, adaptor: Boolean = true) {
         hazirla(ctx)
+        if (adaptor && adaptorKullanan++ == 0) AdaptorOkuyucu.basla(c)
         if (kullanan++ > 0) return
-        AdaptorOkuyucu.basla(c)
         dongu = kapsam.launch { while (isActive) { runCatching { adim() }; delay(1000) } }
     }
 
-    @Synchronized fun birak() { if (kullanan > 0 && --kullanan == 0) { dongu?.cancel(); AdaptorOkuyucu.birak() } }
+    @Synchronized fun birak(adaptor: Boolean = true) {
+        if (adaptor && adaptorKullanan > 0 && --adaptorKullanan == 0) AdaptorOkuyucu.birak()
+        if (kullanan > 0 && --kullanan == 0) dongu?.cancel()
+    }
+
+    fun canliWidgetAyarla(acik: Boolean) {
+        ayar.edit { putBoolean("canliWidget", acik) }
+        durum.update { it.copy(canliWidget = acik) }
+    }
 
     fun ayarla(kapasite: Int, w: Int) {
         ayar.edit { putInt("kapasite", kapasite); putInt("enCokW", w) }
@@ -145,7 +157,7 @@ object Motor {
         add(Ozellik("Kaynağın bildirdiği sınır", if (mc > 0) "${(mc / 1e6).tr(2)} A" + (if (mv > 0) " · ${(mv / 1e6).tr(1)} V" else "") else yok))
         add(Ozellik("Isı kısıtlaması", listOf("Yok", "Hafif", "Orta", "Ciddi", "Kritik", "Acil", "Kapanma").getOrElse(isi) { "$isi" }))
         add(Ozellik("Ham akım değeri", ham?.toString() ?: yok))
-        add(Ozellik("Telefon", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"))
+        add(Ozellik("Telefon", "${telefonAdi(Build.MANUFACTURER, Build.MODEL)} · Android ${Build.VERSION.RELEASE}"))
     }
 
     // --- Adaptör / kablo testi ---

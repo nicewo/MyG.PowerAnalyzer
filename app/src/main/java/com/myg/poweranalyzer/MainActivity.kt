@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 onBackground = Metin, onSurface = Metin, onSurfaceVariant = Soluk, outline = Kenar, error = Kirmizi)) { Ana() }
         }
     }
-    override fun onStart() { super.onStart(); Motor.basla(this); Guncelleyici.denetle(this) }
+    override fun onStart() { super.onStart(); Motor.basla(this); CanliWidgetServisi.dene(this); Guncelleyici.denetle(this) }
     override fun onStop() { Motor.birak(); super.onStop() }
 }
 
@@ -352,6 +352,7 @@ class MainActivity : ComponentActivity() {
         Button({ Motor.ayarla(kap.toIntOrNull() ?: 0, w.toIntOrNull() ?: 0) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
     }
+    CanliWidgetKarti(d.canliWidget)
     UyariKarti(d.uyari)
     AyrintiliModKarti()
     Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
@@ -369,6 +370,18 @@ class MainActivity : ComponentActivity() {
         ShizukuDurumu.BAGLANIYOR -> Not("Shizuku servisine bağlanılıyor")
         ShizukuDurumu.BAGLI -> Not("Açık. Şarj olurken değerler Canlı sekmesinde görünür. Görünmüyorsa telefon bu değeri vermiyordur.")
     }
+}
+
+@Composable private fun CanliWidgetKarti(acik: Boolean) = Kart {
+    val c = LocalContext.current
+    val izin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { CanliWidgetServisi.dene(c) }
+    UyariSatiri("Canlı widget", acik) {
+        Motor.canliWidgetAyarla(it)
+        if (!it) CanliWidgetServisi.durdur(c)
+        else if (Build.VERSION.SDK_INT >= 33) izin.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else CanliWidgetServisi.dene(c)
+    }
+    Not("Ana ekrana eklediğin Mini güç widget'ı için. Açıkken: ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir.")
 }
 
 @Composable private fun UyariKarti(a: UyariAyar) = Kart {

@@ -133,4 +133,6 @@ object Analiz {
 
 private val TR = java.util.Locale.forLanguageTag("tr")
 fun Double.tr(hane: Int): String = String.format(TR, "%.${hane}f", this)
+/** Bazı telefonların model adı zaten üreticiyle başlar. */
+fun telefonAdi(uretici: String, model: String) = if (model.startsWith(uretici, ignoreCase = true)) model else "$uretici $model"
 fun sureYaz(dk: Int) = if (dk < 60) "$dk dk" else "${dk / 60} sa ${dk % 60} dk"

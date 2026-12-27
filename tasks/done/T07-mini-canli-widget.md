@@ -26,3 +26,23 @@ Mevcut `GucWidget` (2x2, koyu kart) kalsın. Yanına ikinci, çok küçük bir w
 
 ## Bitti sayılır
 `build.ps1` 0 ile çıkar (runner çalıştırır).
+
+
+## Result (2026-12-27 20:20, opus)
+Local build: build.ps1 ok
+
+  - `CanliWidgetServisi.kt`: servis ve yeniden başlatma/güncelleme alıcısı
+  - `res/layout/mini_widget.xml`
+  - `res/xml/mini_widget_bilgi.xml`
+  - `MiniYaziTest.kt`
+- Değişen:
+  - `Motor.kt`: canlı widget ayarı. Shizuku okuması ayrı sayılıyor, mini widget onu çalıştırmıyor.
+  - `Analiz.kt`: `telefonAdi`, üretici adını tekrar yazmıyor
+  - `MainActivity.kt`: Batarya sekmesinde "Canlı widget" anahtarı; açılışta servis yeniden deneniyor
+  - `AndroidManifest.xml`
+  - `README.md`
+Build/Test: not run (`build.ps1` onay istedi). Kod ve testler henüz derlenmedi.
+Remaining:
+- `donanimda dogrulanmadi`: 1x1 hücrede yazının sığması, gölgenin okunurluğu, ekran aç/kapa döngüsü, yeniden başlatma ve güncelleme sonrası açılış.
+- Fiş çekildikten sonra telefon birkaç saniye eski şarj akımını bildirebilir. O sırada değer eksi ve turuncu ama olduğundan büyük görünür.
+- Android, ön plan servisi bildirimini en düşük önemden "düşük"e yükseltebilir; bildirim yine sessiz kalır.
