@@ -7,9 +7,7 @@ import kotlin.math.max
 data class Olcum(
     val zaman: Long, val sayac: Long,
     val mA: Double?, val mV: Int, val seviye: Int, val sicaklik: Double,
-    val takili: Boolean, val kaynak: String, val durum: String, val ekranAcik: Boolean,
-    val giris: AdaptorGirisi? = null,
-) {
+    val takili: Boolean, val kaynak: String, val durum: String, val ekranAcik: Boolean,) {
     val watt: Double? get() = mA?.let { it * mV / 1_000_000.0 }
 }
 

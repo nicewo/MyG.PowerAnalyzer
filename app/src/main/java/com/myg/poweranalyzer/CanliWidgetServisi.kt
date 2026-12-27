@@ -67,7 +67,7 @@ class CanliWidgetServisi : Service() {
     // olc ve bekle yalnız ana iş parçacığından çağrılır; Motor sayacı bu yüzden hep dengeli kalır
     private fun olc() {
         if (dongu != null) return
-        Motor.basla(this, adaptor = false)
+        Motor.basla(this)
         dongu = kapsam.launch {
             val c = this@CanliWidgetServisi
             // Parça güncellemesi sistemin sakladığı tam görünüme işlenmeyebilir; ekran her açıldığında bir kez tamamı gönderilir
@@ -89,7 +89,7 @@ class CanliWidgetServisi : Service() {
         val d = dongu ?: return
         d.cancel()
         dongu = null
-        Motor.birak(adaptor = false)
+        Motor.birak()
     }
 
     private fun bildirim(): Notification {

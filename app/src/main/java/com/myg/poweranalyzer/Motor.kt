@@ -43,7 +43,6 @@ object Motor {
     private lateinit var cozucu: AkimCozucu
     private var dongu: Job? = null
     private var kullanan = 0
-    private var adaptorKullanan = 0
     private val test = AdaptorTesti()
     private val hesap = KayitHesabi()
     private var sonYazma = 0L
@@ -68,16 +67,14 @@ object Motor {
         }
     }
 
-    /** Her çağrı aynı [adaptor] değeriyle bir [birak] ister. Mini widget adaptör girişini göstermediği için Shizuku'yu çalıştırmaz. */
-    @Synchronized fun basla(ctx: Context, adaptor: Boolean = true) {
+    /** Her çağrı bir [birak] ister. */
+    @Synchronized fun basla(ctx: Context) {
         hazirla(ctx)
-        if (adaptor && adaptorKullanan++ == 0) AdaptorOkuyucu.basla(c)
         if (kullanan++ > 0) return
         dongu = kapsam.launch { while (isActive) { runCatching { adim() }; delay(1000) } }
     }
 
-    @Synchronized fun birak(adaptor: Boolean = true) {
-        if (adaptor && adaptorKullanan > 0 && --adaptorKullanan == 0) AdaptorOkuyucu.birak()
+    @Synchronized fun birak() {
         if (kullanan > 0 && --kullanan == 0) dongu?.cancel()
     }
 
@@ -126,7 +123,7 @@ object Motor {
             e(BatteryManager.EXTRA_TEMPERATURE) / 10.0, fis != 0,
             when (fis) { 0 -> "Batarya"; 1 -> "Adaptör"; 2 -> "USB"; 4 -> "Kablosuz"; 8 -> "Dock"; else -> "Diğer" },
             when (kod) { 2 -> "Şarj oluyor"; 3 -> "Boşalıyor"; 4 -> "Şarj etmiyor"; 5 -> "Dolu"; else -> "Bilinmiyor" },
-            pm.isInteractive, if (fis != 0) AdaptorOkuyucu.taze() else null,
+            pm.isInteractive,
         )
         return Okuma(o, i, ham)
     }
