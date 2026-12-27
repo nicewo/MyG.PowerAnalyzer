@@ -53,6 +53,39 @@ class KapasiteOlcer {
     }
 }
 
+data class UyariAyar(
+    val hedefAcik: Boolean = false, val hedef: Int = 80,
+    val sicaklikAcik: Boolean = false, val sicaklik: Int = 43,
+    val bosalmaAcik: Boolean = false,
+)
+
+enum class Uyari { HEDEF, SICAKLIK, BOSALMA }
+
+/** Her uyarıyı koşul başına bir kez verir; koşul bitince (veya uyarı kapatılınca) yeniden kurulur. */
+class UyariKarari {
+    private val bildirilen = mutableSetOf<Uyari>()
+    private var bosalmaBasi: Long? = null
+    private var sonSayac = 0L
+
+    fun ekle(o: Olcum, a: UyariAyar): List<Uyari> {
+        val yeni = mutableListOf<Uyari>()
+        fun denetle(u: Uyari, kosul: Boolean) {
+            if (!kosul) bildirilen -= u else if (bildirilen.add(u)) yeni += u
+        }
+        denetle(Uyari.HEDEF, a.hedefAcik && o.takili && o.seviye >= a.hedef)
+        // 1 °C pay: sınırda oynayan sıcaklık aynı uyarıyı tekrar tekrar çaldırmasın
+        val sinir = if (Uyari.SICAKLIK in bildirilen) a.sicaklik - 1 else a.sicaklik
+        denetle(Uyari.SICAKLIK, a.sicaklikAcik && o.sicaklik >= sinir)
+        // %100'de küçük eksi akım normal. Ölçüm arası açıldıysa (uyku) süre baştan sayılır.
+        val bosaliyor = a.bosalmaAcik && o.takili && o.seviye < 100 && o.mA != null && o.mA < 0
+        if (!bosaliyor) bosalmaBasi = null
+        else if (bosalmaBasi == null || o.sayac - sonSayac > 10_000) bosalmaBasi = o.sayac
+        sonSayac = o.sayac
+        denetle(Uyari.BOSALMA, bosalmaBasi?.let { o.sayac - it >= 60_000 } == true)
+        return yeni
+    }
+}
+
 object Analiz {
     /** Bazı telefonlar şarj sayacını yanlış ölçekte verir (LK7k: 10 kat küçük). */
     fun sayacMah(sayacUah: Long, seviye: Int, tasarimMah: Int): Pair<Double, Int>? {

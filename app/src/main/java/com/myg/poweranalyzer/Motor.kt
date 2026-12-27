@@ -25,6 +25,7 @@ data class Durum(
     val testKalan: Int? = null, val testHata: String? = null, val testler: List<TestSonucu> = emptyList(),
     val kayit: Oturum? = null, val oturumlar: List<Oturum> = emptyList(),
     val kapasiteMah: Int = 0, val enCokW: Int = 0,
+    val uyari: UyariAyar = UyariAyar(),
 ) {
     /** Son 5 örneğin ortalaması; ekrandaki sayı zıplamasın diye. */
     val ortW: Double? get() = gecmis.takeLast(5).mapNotNull { it.watt }.takeIf { it.isNotEmpty() }?.average()
@@ -55,6 +56,11 @@ object Motor {
                 kapasiteMah = ayar.getInt("kapasite", if (lk7k) 8000 else profilKapasitesi()),
                 enCokW = ayar.getInt("enCokW", if (lk7k) 45 else 0),
                 testler = testleriOku(), oturumlar = oturumlariOku(),
+                uyari = UyariAyar(
+                    ayar.getBoolean("uyariHedefAcik", false), ayar.getInt("uyariHedef", 80),
+                    ayar.getBoolean("uyariSicaklikAcik", false), ayar.getInt("uyariSicaklik", 43),
+                    ayar.getBoolean("uyariBosalmaAcik", false),
+                ),
             )
         }
     }
@@ -70,6 +76,15 @@ object Motor {
     fun ayarla(kapasite: Int, w: Int) {
         ayar.edit { putInt("kapasite", kapasite); putInt("enCokW", w) }
         durum.update { it.copy(kapasiteMah = kapasite, enCokW = w) }
+    }
+
+    fun uyariAyarla(a: UyariAyar) {
+        ayar.edit {
+            putBoolean("uyariHedefAcik", a.hedefAcik); putInt("uyariHedef", a.hedef)
+            putBoolean("uyariSicaklikAcik", a.sicaklikAcik); putInt("uyariSicaklik", a.sicaklik)
+            putBoolean("uyariBosalmaAcik", a.bosalmaAcik)
+        }
+        durum.update { it.copy(uyari = a) }
     }
 
     private fun adim() {

@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.*
@@ -26,6 +27,15 @@ class KayitServisi : Service() {
         acik = true
         Motor.basla(this); Motor.kayitBaslat()
         kilit = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyG:kayit").apply { setReferenceCounted(false) }
+        nm.createNotificationChannel(NotificationChannel(UYARI_KANALI, "Şarj uyarıları", NotificationManager.IMPORTANCE_HIGH))
+        kapsam.launch {
+            val karar = UyariKarari()
+            Motor.durum.collect { d ->
+                // Önceki açılıştan kalan bayat ölçümle uyarma
+                val o = d.son?.takeIf { SystemClock.elapsedRealtime() - it.sayac < 5000 } ?: return@collect
+                karar.ekle(o, d.uyari).forEach { nm.notify(10 + it.ordinal, uyariBildirimi(it, o, d.uyari)) }
+            }
+        }
         kapsam.launch {
             while (isActive) {
                 delay(3000)
@@ -35,6 +45,18 @@ class KayitServisi : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun uyariBildirimi(u: Uyari, o: Olcum, a: UyariAyar): Notification {
+        val (baslik, metin) = when (u) {
+            Uyari.HEDEF -> "Hedef seviyeye ulaşıldı" to "Batarya %${o.seviye} (hedef %${a.hedef}). Fişi çekebilirsin."
+            Uyari.SICAKLIK -> "Batarya sıcak" to "${o.sicaklik.tr(1)} °C (sınır ${a.sicaklik} °C)"
+            Uyari.BOSALMA -> "Fiş takılı ama batarya boşalıyor" to "Kaynak, telefonun tüketimini karşılamıyor."
+        }
+        val ac = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, UYARI_KANALI).setSmallIcon(R.drawable.ic_batarya)
+            .setContentTitle(baslik).setContentText(metin).setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true).setContentIntent(ac).build()
     }
 
     private fun bildirim(): Notification {
@@ -55,5 +77,5 @@ class KayitServisi : Service() {
         super.onDestroy()
     }
 
-    companion object { const val DUR = "dur"; private const val KANAL = "kayit" }
+    companion object { const val DUR = "dur"; private const val KANAL = "kayit"; private const val UYARI_KANALI = "uyari" }
 }

@@ -342,8 +342,32 @@ class MainActivity : ComponentActivity() {
         Button({ Motor.ayarla(kap.toIntOrNull() ?: 0, w.toIntOrNull() ?: 0) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
     }
+    UyariKarti(d.uyari)
     Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
 }
+
+@Composable private fun UyariKarti(a: UyariAyar) = Kart {
+    Text("Uyarılar", color = Metin, fontWeight = FontWeight.SemiBold)
+    Not("Yalnız kayıt sürerken bildirilir.")
+    UyariSatiri("Hedef seviye", a.hedefAcik) { Motor.uyariAyarla(a.copy(hedefAcik = it)) }
+    if (a.hedefAcik) Ayarlayici("%${a.hedef}", a.hedef, 50..100, 5) { Motor.uyariAyarla(a.copy(hedef = it)) }
+    UyariSatiri("Batarya sıcaklığı", a.sicaklikAcik) { Motor.uyariAyarla(a.copy(sicaklikAcik = it)) }
+    if (a.sicaklikAcik) Ayarlayici("${a.sicaklik} °C", a.sicaklik, 35..55, 1) { Motor.uyariAyarla(a.copy(sicaklik = it)) }
+    UyariSatiri("Fiş takılıyken boşalma", a.bosalmaAcik) { Motor.uyariAyarla(a.copy(bosalmaAcik = it)) }
+}
+
+@Composable private fun UyariSatiri(ad: String, acik: Boolean, degis: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(ad, Modifier.weight(1f), color = Metin, fontSize = 14.sp)
+        Switch(acik, degis)
+    }
+
+@Composable private fun Ayarlayici(yazi: String, deger: Int, aralik: IntRange, adim: Int, degis: (Int) -> Unit) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        OutlinedButton({ degis((deger - adim).coerceIn(aralik)) }, enabled = deger > aralik.first) { Text("−") }
+        Text(yazi, Modifier.weight(1f), color = Metin, fontSize = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        OutlinedButton({ degis((deger + adim).coerceIn(aralik)) }, enabled = deger < aralik.last) { Text("+") }
+    }
 
 private fun tarih(t: Long) = SimpleDateFormat("d MMM HH:mm", Locale.forLanguageTag("tr")).format(t)
 

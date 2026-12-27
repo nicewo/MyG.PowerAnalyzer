@@ -34,6 +34,41 @@ class AnalizTest {
         assertEquals(120, Analiz.dolumDk(30, 80, 2000.0, 8000))
         assertNull(Analiz.dolumDk(80, 80, 2000.0, 8000))
     }
+    private val hepsi = UyariAyar(hedefAcik = true, sicaklikAcik = true, bosalmaAcik = true)
+    private fun an(sn: Int, mA: Double = -100.0) = o(sev = 50).copy(sayac = sn * 1000L, mA = mA)
+
+    @Test fun uyarilarVarsayilanKapali() =
+        assertTrue(UyariKarari().ekle(o(sev = 100, c = 60.0), UyariAyar()).isEmpty())
+    @Test fun hedefBirKezSonraYeniden() {
+        val k = UyariKarari()
+        assertTrue(k.ekle(o(sev = 79), hepsi).isEmpty())
+        assertEquals(listOf(Uyari.HEDEF), k.ekle(o(sev = 80), hepsi))
+        assertTrue(k.ekle(o(sev = 81), hepsi).isEmpty())
+        assertTrue(k.ekle(o(sev = 81, takili = false), hepsi).isEmpty())
+        assertEquals(listOf(Uyari.HEDEF), k.ekle(o(sev = 81), hepsi))
+    }
+    @Test fun sicaklikSinirdaTekrarlamaz() {
+        val k = UyariKarari()
+        assertEquals(listOf(Uyari.SICAKLIK), k.ekle(o(c = 43.0), hepsi))
+        assertTrue(k.ekle(o(c = 42.9), hepsi).isEmpty())
+        assertTrue(k.ekle(o(c = 43.0), hepsi).isEmpty())
+        assertTrue(k.ekle(o(c = 41.9), hepsi).isEmpty())
+        assertEquals(listOf(Uyari.SICAKLIK), k.ekle(o(c = 43.0), hepsi))
+    }
+    @Test fun bosalmaAltmisSaniyeSurunce() {
+        val k = UyariKarari()
+        for (s in 0..59) assertTrue(k.ekle(an(s), hepsi).isEmpty())
+        assertEquals(listOf(Uyari.BOSALMA), k.ekle(an(60), hepsi))
+        assertTrue(k.ekle(an(61), hepsi).isEmpty())
+        assertTrue(k.ekle(an(62, mA = 500.0), hepsi).isEmpty())
+        for (s in 63..122) assertTrue(k.ekle(an(s), hepsi).isEmpty())
+        assertEquals(listOf(Uyari.BOSALMA), k.ekle(an(123), hepsi))
+    }
+    @Test fun bosalmaOlcumBoslugundaBastanSayar() {
+        val k = UyariKarari()
+        k.ekle(an(0), hepsi)
+        assertTrue(k.ekle(an(100), hepsi).isEmpty())
+    }
     @Test fun teshisler() {
         assertTrue(Analiz.teshis(o(), 12.3, 45, 0).single().contains("(45 W)"))
         assertTrue(Analiz.teshis(o(sev = 90), 12.3, 45, 0).single().contains("normal"))
