@@ -1,0 +1,260 @@
+package com.myg.poweranalyzer
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlin.math.abs
+
+private val Zemin = Color(0xFF15181C)
+private val Yuzey = Color(0xFF1F242B)
+private val Yuzey2 = Color(0xFF252C35)
+private val Kenar = Color(0xFF2C333C)
+private val Metin = Color(0xFFE8ECF1)
+private val Soluk = Color(0xFF8B96A3)
+private val Mavi = Color(0xFF2E9BFF)
+private val Yesil = Color(0xFF22C55E)
+private val Turuncu = Color(0xFFFF8A1F)
+private val Kirmizi = Color(0xFFE5484D)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val koyu = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(koyu, koyu)
+        Motor.hazirla(this)
+        setContent {
+            MaterialTheme(darkColorScheme(primary = Mavi, onPrimary = Color.White, background = Zemin, surface = Yuzey,
+                surfaceContainer = Yuzey, surfaceContainerHigh = Yuzey2, secondaryContainer = Yuzey2, onSecondaryContainer = Mavi,
+                onBackground = Metin, onSurface = Metin, onSurfaceVariant = Soluk, outline = Kenar, error = Kirmizi)) { Ana() }
+        }
+    }
+    override fun onStart() { super.onStart(); Motor.basla(this) }
+    override fun onStop() { Motor.birak(); super.onStop() }
+}
+
+@Composable private fun Ana() {
+    val d by Motor.durum.collectAsStateWithLifecycle()
+    var sekme by rememberSaveable { mutableIntStateOf(0) }
+    val sekmeler = listOf("Canlı" to R.drawable.ic_canli, "Test" to R.drawable.ic_test, "Kayıt" to R.drawable.ic_kayit, "Batarya" to R.drawable.ic_batarya)
+    Scaffold(containerColor = Zemin, bottomBar = {
+        NavigationBar(containerColor = Yuzey) {
+            sekmeler.forEachIndexed { n, (ad, ikon) ->
+                NavigationBarItem(sekme == n, { sekme = n }, { Icon(painterResource(ikon), null, Modifier.size(22.dp)) }, label = { Text(ad) })
+            }
+        }
+    }) { p ->
+        key(sekme) {
+            Column(Modifier.padding(p).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                when (sekme) { 0 -> Canli(d); 1 -> TestEkrani(d); 2 -> KayitEkrani(d); else -> BataryaEkrani(d) }
+            }
+        }
+    }
+}
+
+@Composable private fun Kart(ic: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Yuzey).border(1.dp, Kenar, RoundedCornerShape(12.dp)).padding(16.dp),
+        Arrangement.spacedBy(8.dp), content = ic)
+
+@Composable private fun Baslik(t: String) = Text(t, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Metin)
+@Composable private fun Not(t: String, renk: Color = Soluk) = Text(t, fontSize = 14.sp, color = renk, lineHeight = 20.sp)
+
+@Composable private fun Satir(ad: String, deger: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+    Text(ad, Modifier.weight(1f), color = Soluk, fontSize = 14.sp)
+    Text(deger, Modifier.weight(1.1f), color = Metin, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+}
+
+@Composable private fun Canli(d: Durum) {
+    val o = d.son ?: return Not("Ölçüm bekleniyor")
+    val w = d.ortW
+    val renk = when { w == null -> Soluk; w < 0 -> Turuncu; else -> Yesil }
+    Baslik("MyG Güç Analizi")
+    Kart {
+        Text(if (o.takili) "Bataryaya giren güç" else "Telefonun tükettiği güç", color = Soluk, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(w?.let { (if (o.takili) it else abs(it)).tr(1) } ?: "–", fontSize = 64.sp, lineHeight = 68.sp, fontWeight = FontWeight.Bold, color = renk)
+            Text(" W", fontSize = 26.sp, color = renk, modifier = Modifier.padding(bottom = 10.dp))
+        }
+        Text(listOfNotNull(o.durum, o.kaynak.takeIf { o.takili }, w?.takeIf { o.takili }?.let(Analiz::hizAdi)).joinToString(" · "), color = Metin, fontSize = 15.sp)
+        if (o.takili && w != null && d.enCokW > 0) {
+            val oran = (w / d.enCokW).toFloat().coerceIn(0f, 1f)
+            LinearProgressIndicator({ oran }, Modifier.fillMaxWidth().height(8.dp), color = Mavi, trackColor = Yuzey2)
+            Not("Telefonun ${d.enCokW} W sınırının %${(oran * 100).toInt()} kadarı")
+        }
+        if (w == null) Not("Bu telefon uygulamalara akım değeri vermiyor.", Turuncu)
+    }
+    if (w != null) Analiz.teshis(o, w, d.enCokW, d.isi).forEach { Kart { Not(it, Metin) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Kutu("Akım", d.ortMa?.let { "${(it / 1000).tr(2)} A" } ?: "–", Modifier.weight(1f)); Kutu("Voltaj", "${(o.mV / 1000.0).tr(2)} V", Modifier.weight(1f))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Kutu("Seviye", "%${o.seviye}", Modifier.weight(1f)); Kutu("Sıcaklık", "${o.sicaklik.tr(1)} °C", Modifier.weight(1f))
+    }
+    Kart {
+        Text("Güç, son 5 dakika", color = Metin, fontWeight = FontWeight.SemiBold)
+        Grafik(d.gecmis)
+    }
+    val mA = d.ortMa
+    if (mA != null && d.kapasiteMah > 0) Kart {
+        if (o.takili) {
+            Analiz.dolumDk(o.seviye, 80, mA, d.kapasiteMah)?.let { Satir("%80'e kalan", "yaklaşık ${sureYaz(it)}") }
+            Satir("%100'e kalan", Analiz.dolumDk(o.seviye, 100, mA, d.kapasiteMah)?.let { "yaklaşık ${sureYaz(it)}" } ?: "–")
+        } else Satir("Bu tüketimle biter", Analiz.bitisDk(o.seviye, mA, d.kapasiteMah)?.let { "yaklaşık ${sureYaz(it)}" } ?: "–")
+    }
+}
+
+@Composable private fun Kutu(ad: String, deger: String, m: Modifier) =
+    Column(m.clip(RoundedCornerShape(12.dp)).background(Yuzey).border(1.dp, Kenar, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        Text(ad, color = Soluk, fontSize = 13.sp); Text(deger, color = Metin, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    }
+
+@Composable private fun Grafik(g: List<Olcum>) {
+    val n = g.filter { it.watt != null }
+    if (n.size < 2) return Not("Veri toplanıyor")
+    val ust = maxOf(1.0, n.maxOf { it.watt!! } * 1.1); val alt = minOf(0.0, n.minOf { it.watt!! } * 1.1)
+    Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+        fun y(w: Double) = (size.height * (ust - w) / (ust - alt)).toFloat()
+        val son = n.last().sayac
+        fun x(t: Long) = size.width * (1 - (son - t) / 300_000f)
+        listOf(ust, (ust + alt) / 2, alt, 0.0).forEach { drawLine(Kenar, Offset(0f, y(it)), Offset(size.width, y(it)), 1.dp.toPx()) }
+        val yol = Path()
+        n.forEachIndexed { k, o ->
+            if (k == 0 || o.sayac - n[k - 1].sayac > 5000) yol.moveTo(x(o.sayac), y(o.watt!!)) else yol.lineTo(x(o.sayac), y(o.watt!!))
+        }
+        clipRect { drawPath(yol, Mavi, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round)) }
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Not("En az ${n.minOf { it.watt!! }.tr(1)} W"); Not("Ort. ${n.map { it.watt!! }.average().tr(1)} W"); Not("En çok ${n.maxOf { it.watt!! }.tr(1)} W")
+    }
+}
+
+@Composable private fun TestEkrani(d: Durum) {
+    var ad by rememberSaveable { mutableStateOf("") }
+    Baslik("Adaptör ve kablo testi")
+    Kart {
+        Not("Şarj aletini tak, adını yaz ve başlat. 30 saniye ölçer. Karşılaştırma için testleri yakın şarj seviyelerinde, %60'ın altında yap.")
+        OutlinedTextField(ad, { ad = it }, Modifier.fillMaxWidth(), label = { Text("Adaptör + kablo adı") }, singleLine = true, enabled = d.testKalan == null)
+        if (d.testKalan == null) Button({ Motor.testBaslat(ad.trim()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Testi başlat") }
+        else {
+            LinearProgressIndicator({ (30 - d.testKalan) / 30f }, Modifier.fillMaxWidth(), color = Mavi, trackColor = Yuzey2)
+            Text("${d.ortW?.tr(1) ?: "–"} W · ${d.testKalan} sn kaldı", color = Metin)
+            OutlinedButton({ Motor.testIptal() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("İptal") }
+        }
+        d.testHata?.let { Not(it, Turuncu) }
+    }
+    val enIyi = d.testler.maxOfOrNull { it.watt } ?: return Not("Henüz test yok.")
+    d.testler.sortedByDescending { it.watt }.forEach { t ->
+        Kart {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t.ad, Modifier.weight(1f), color = Metin, fontWeight = FontWeight.SemiBold)
+                Text("${t.watt.tr(1)} W", color = if (t.watt == enIyi) Yesil else Metin, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            LinearProgressIndicator({ if (enIyi > 0) (t.watt / enIyi).toFloat().coerceIn(0f, 1f) else 0f }, Modifier.fillMaxWidth(), color = if (t.watt == enIyi) Yesil else Mavi, trackColor = Yuzey2)
+            Not("${(t.mA / 1000).tr(2)} A · ${(t.mV / 1000.0).tr(2)} V · en çok ${t.enCok.tr(1)} W")
+            Not("%${t.seviye} seviyede, ${t.sicaklik.tr(1)} °C · ${tarih(t.id)}")
+            if (t.seviye > 60) Not("%60 üstünde ölçüldü, gerçek hızından düşük çıkmış olabilir.", Turuncu)
+            TextButton({ Motor.testSil(t.id) }) { Text("Sil", color = Kirmizi) }
+        }
+    }
+}
+
+@Composable private fun KayitEkrani(d: Durum) {
+    val c = LocalContext.current
+    fun baslat() = ContextCompat.startForegroundService(c, Intent(c, KayitServisi::class.java))
+    val izin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { baslat() }
+    Baslik("Uzun kayıt")
+    Kart {
+        Not("Ekran kapalıyken de ölçer. Fişte: enerji, süre ve gerçek kapasite. Bataryada: ekran açık ve kapalı tüketim.")
+        if (d.kayit == null) Button({ if (Build.VERSION.SDK_INT >= 33) izin.launch(Manifest.permission.POST_NOTIFICATIONS) else baslat() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Kaydı başlat") }
+        else {
+            OturumBilgi(d.kayit)
+            Button({ c.stopService(Intent(c, KayitServisi::class.java)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(Kirmizi, Color.White)) { Text("Kaydı bitir") }
+        }
+    }
+    if (d.oturumlar.isEmpty()) Not("Henüz kayıt yok.")
+    d.oturumlar.forEach { k ->
+        Kart {
+            Text(tarih(k.id), color = Metin, fontWeight = FontWeight.SemiBold)
+            OturumBilgi(k)
+            Row {
+                TextButton({ paylas(c, k.id) }) { Text("CSV paylaş") }
+                TextButton({ Motor.oturumSil(k.id) }) { Text("Sil", color = Kirmizi) }
+            }
+        }
+    }
+}
+
+@Composable private fun OturumBilgi(k: Oturum) {
+    Satir("Süre", if (k.sureSn < 60) "${k.sureSn} sn" else sureYaz((k.sureSn / 60).toInt()))
+    Satir("Seviye", "%${k.ilkSeviye} → %${k.sonSeviye}")
+    Satir("Ortalama güç", "${k.ortW.tr(1)} W")
+    Satir("En yüksek güç", "${k.enCokW.tr(1)} W")
+    Satir("Aktarılan", "${k.mAh.tr(0)} mAh · ${k.wh.tr(2)} Wh")
+    Satir("En yüksek sıcaklık", "${k.enCokC.tr(1)} °C")
+    if (k.acikSn > 30) Satir("Ekran açık ort.", "${(k.acikWh * 3600 / k.acikSn).tr(2)} W")
+    if (k.kapaliSn > 30) Satir("Ekran kapalı ort.", "${(k.kapaliWh * 3600 / k.kapaliSn).tr(2)} W")
+    if (k.bosSn > 0) Satir("Uykuda, ölçülmedi", sureYaz((k.bosSn / 60).toInt()))
+    k.kapasite?.let { Satir("Ölçülen kapasite", "yaklaşık ${it.tr(0)} mAh") }
+}
+
+@Composable private fun BataryaEkrani(d: Durum) {
+    Baslik("Batarya")
+    val olcum = d.oturumlar.firstOrNull { it.kapasite != null }?.kapasite
+    Kart {
+        if (olcum != null && d.kapasiteMah > 0) {
+            Text("Sağlık: yaklaşık %${(olcum / d.kapasiteMah * 100).toInt()}", color = Metin, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Not("Ölçülen ${olcum.tr(0)} mAh, fabrika ${d.kapasiteMah} mAh. Şarj aralığı ne kadar genişse o kadar doğru.")
+        } else Not("Gerçek kapasite için Kayıt sekmesinden başlatıp en az %10, tercihen %50 ve üstü şarj et.")
+    }
+    Kart { d.ozellikler.forEach { Satir(it.ad, it.deger) } }
+    var kap by rememberSaveable { mutableStateOf(d.kapasiteMah.toString()) }
+    var w by rememberSaveable { mutableStateOf(d.enCokW.toString()) }
+    Kart {
+        Text("Telefonun değerleri", color = Metin, fontWeight = FontWeight.SemiBold)
+        val sayi = KeyboardOptions(keyboardType = KeyboardType.Number)
+        OutlinedTextField(kap, { v -> kap = v.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Kapasite (mAh)") }, singleLine = true, keyboardOptions = sayi)
+        OutlinedTextField(w, { v -> w = v.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(), label = { Text("En yüksek şarj gücü (W)") }, singleLine = true, keyboardOptions = sayi)
+        Button({ Motor.ayarla(kap.toIntOrNull() ?: 0, w.toIntOrNull() ?: 0) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
+    }
+    Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
+}
+
+private fun tarih(t: Long) = SimpleDateFormat("d MMM HH:mm", Locale.forLanguageTag("tr")).format(t)
+
+private fun paylas(c: Context, id: Long) {
+    val u = FileProvider.getUriForFile(c, "com.myg.poweranalyzer.dosya", Motor.csv(id))
+    c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "CSV paylaş"))
+}
