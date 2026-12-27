@@ -8,6 +8,7 @@
     android:targetCellWidth="5"
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
+    android:configure="com.myg.poweranalyzer.WidgetKurulumu"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/pano_widget"
     android:previewLayout="@layout/pano_onizleme"
