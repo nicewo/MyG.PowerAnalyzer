@@ -88,8 +88,13 @@ object Motor {
         durum.update { it.copy(uyari = a) }
     }
 
-    private fun adim() {
-        val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+    private class Okuma(val olcum: Olcum, val niyet: Intent, val ham: Long?)
+
+    /** Döngü çalışmıyorken (widget) tek ölçüm; durum akışını ve kaydı etkilemez. */
+    fun anlik(ctx: Context): Olcum? { hazirla(ctx); return oku()?.olcum }
+
+    @Synchronized private fun oku(): Okuma? {
+        val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
         val bm = c.getSystemService(BatteryManager::class.java)
         val pm = c.getSystemService(PowerManager::class.java)
         fun e(k: String) = i.getIntExtra(k, 0)
@@ -111,6 +116,15 @@ object Motor {
             when (kod) { 2 -> "Şarj oluyor"; 3 -> "Boşalıyor"; 4 -> "Şarj etmiyor"; 5 -> "Dolu"; else -> "Bilinmiyor" },
             pm.isInteractive, if (fis != 0) AdaptorOkuyucu.taze() else null,
         )
+        return Okuma(o, i, ham)
+    }
+
+    private fun adim() {
+        val okuma = oku() ?: return
+        val o = okuma.olcum; val i = okuma.niyet; val ham = okuma.ham
+        val bm = c.getSystemService(BatteryManager::class.java)
+        val pm = c.getSystemService(PowerManager::class.java)
+        fun uzun(p: Int) = bm.getLongProperty(p).takeIf { it != Long.MIN_VALUE }
         val isi = if (Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
         val onceki = durum.value.son
         durum.update { it.copy(son = o, gecmis = (it.gecmis + o).takeLast(300), isi = isi, ozellikler = ozellikler(i, ham, o, ::uzun, isi)) }

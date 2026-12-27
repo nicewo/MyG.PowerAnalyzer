@@ -37,8 +37,11 @@ class KayitServisi : Service() {
             }
         }
         kapsam.launch {
+            var tur = 0
             while (isActive) {
                 delay(3000)
+                // 5 tur = 15 sn
+                if (tur++ % 5 == 0) runCatching { GucWidget.guncelle(this@KayitServisi) }
                 // Yalnız fişteyken uyanık tut; bataryadayken ölçümün kendisi tüketimi bozmasın
                 if (Motor.durum.value.son?.takili == true) kilit?.acquire(60_000) else if (kilit?.isHeld == true) kilit?.release()
                 nm.notify(1, bildirim())
