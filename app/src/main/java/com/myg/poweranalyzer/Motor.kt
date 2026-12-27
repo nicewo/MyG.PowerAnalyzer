@@ -68,10 +68,11 @@ object Motor {
     @Synchronized fun basla(ctx: Context) {
         hazirla(ctx)
         if (kullanan++ > 0) return
+        AdaptorOkuyucu.basla(c)
         dongu = kapsam.launch { while (isActive) { runCatching { adim() }; delay(1000) } }
     }
 
-    @Synchronized fun birak() { if (kullanan > 0 && --kullanan == 0) dongu?.cancel() }
+    @Synchronized fun birak() { if (kullanan > 0 && --kullanan == 0) { dongu?.cancel(); AdaptorOkuyucu.birak() } }
 
     fun ayarla(kapasite: Int, w: Int) {
         ayar.edit { putInt("kapasite", kapasite); putInt("enCokW", w) }
@@ -108,7 +109,7 @@ object Motor {
             e(BatteryManager.EXTRA_TEMPERATURE) / 10.0, fis != 0,
             when (fis) { 0 -> "Batarya"; 1 -> "Adaptör"; 2 -> "USB"; 4 -> "Kablosuz"; 8 -> "Dock"; else -> "Diğer" },
             when (kod) { 2 -> "Şarj oluyor"; 3 -> "Boşalıyor"; 4 -> "Şarj etmiyor"; 5 -> "Dolu"; else -> "Bilinmiyor" },
-            pm.isInteractive,
+            pm.isInteractive, if (fis != 0) AdaptorOkuyucu.taze() else null,
         )
         val isi = if (Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
         val onceki = durum.value.son

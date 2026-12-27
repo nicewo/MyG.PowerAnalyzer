@@ -160,6 +160,16 @@ class MainActivity : ComponentActivity() {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Kutu("Seviye", "%${o.seviye}", Modifier.weight(1f)); Kutu("Sıcaklık", "${o.sicaklik.tr(1)} °C", Modifier.weight(1f))
     }
+    Uevent.ozet(d.gecmis)?.let { g ->
+        Kart {
+            Text("Adaptör girişi", color = Metin, fontWeight = FontWeight.SemiBold)
+            Satir("Voltaj", "${g.volt.tr(2)} V")
+            Satir("Akım", "${g.amper.tr(2)} A")
+            Satir("Güç", "${g.watt.tr(1)} W")
+            Satir("Verim", g.verim?.let { "%${(it * 100).tr(0)}" } ?: "–")
+            Not("Verim: bataryaya giren / adaptörden çekilen. Kalanı telefonun kendi tüketimi ve ısıdır.")
+        }
+    }
     Kart {
         Text("Güç, son 5 dakika", color = Metin, fontWeight = FontWeight.SemiBold)
         Grafik(d.gecmis)
@@ -343,7 +353,22 @@ class MainActivity : ComponentActivity() {
             enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
     }
     UyariKarti(d.uyari)
+    AyrintiliModKarti()
     Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
+}
+
+@Composable private fun AyrintiliModKarti() = Kart {
+    val s by AdaptorOkuyucu.durum.collectAsStateWithLifecycle()
+    Text("Ayrıntılı mod (isteğe bağlı)", color = Metin, fontWeight = FontWeight.SemiBold)
+    when (s) {
+        ShizukuDurumu.YOK -> Not("Adaptörün voltajını ve akımını görmek için Shizuku uygulamasını kurup başlat. Root gerekmez.")
+        ShizukuDurumu.IZIN_YOK -> {
+            Not("Shizuku çalışıyor. Adaptör girişini okumak için izin gerekiyor. İzin penceresi açılmazsa izni Shizuku uygulamasından ver.")
+            Button({ AdaptorOkuyucu.izinIste() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("İzin ver") }
+        }
+        ShizukuDurumu.BAGLANIYOR -> Not("Shizuku servisine bağlanılıyor")
+        ShizukuDurumu.BAGLI -> Not("Açık. Şarj olurken değerler Canlı sekmesinde görünür. Görünmüyorsa telefon bu değeri vermiyordur.")
+    }
 }
 
 @Composable private fun UyariKarti(a: UyariAyar) = Kart {
