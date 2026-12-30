@@ -14,7 +14,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
@@ -50,8 +52,8 @@ class CanliWidgetServisi : Service() {
         Motor.hazirla(this)
         if (i?.action == KAPAT) { Motor.canliWidgetAyarla(false); baslamadi.value = false; stopSelf(); return START_NOT_STICKY }
         val basladi = runCatching {
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(KANAL, "Canlı widget", NotificationManager.IMPORTANCE_MIN))
+            NotificationManagerCompat.from(this)
+                .createNotificationChannel(NotificationChannelCompat.Builder(KANAL, NotificationManagerCompat.IMPORTANCE_MIN).setName("Canlı widget").build())
             ServiceCompat.startForeground(this, 2, bildirim(), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         }.isSuccess
         baslamadi.value = !basladi

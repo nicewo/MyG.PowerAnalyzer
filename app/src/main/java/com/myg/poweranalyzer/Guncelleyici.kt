@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.edit
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +65,7 @@ object Guncelleyici {
     private var denetleniyor: Job? = null
     private var indirme: Job? = null
 
-    fun kuruluSurum(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toInt()
+    fun kuruluSurum(ctx: Context) = PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)).toInt()
 
     /** Açılışta sessiz denetim ([elle] = false) ya da düğmeyle denetim. */
     @Synchronized fun denetle(ctx: Context, elle: Boolean = false) {
@@ -131,7 +132,8 @@ object Guncelleyici {
         val s = durum.value.yeni ?: return
         if (indirme?.isActive == true) return
         if (kayitSuruyor()) return
-        if (!c.packageManager.canRequestPackageInstalls()) {
+        // API 26 altında uygulama bazlı izin yok; sistem yükleyicisi kendisi sorar
+        if (Build.VERSION.SDK_INT >= 26 && !c.packageManager.canRequestPackageInstalls()) {
             durum.update { it.copy(hata = "Bu uygulamaya yükleme izni ver, sonra yeniden Güncelle'ye bas.") }
             ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${c.packageName}".toUri()))
             return

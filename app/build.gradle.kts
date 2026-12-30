@@ -13,7 +13,7 @@ android {
     buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "com.myg.poweranalyzer"
-        minSdk = 28
+        minSdk = 25
         targetSdk = 36
         versionCode = surumNo
         versionName = "1.0.$surumNo"

@@ -7,7 +7,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.*
 
@@ -21,13 +23,14 @@ class KayitServisi : Service() {
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i?.action == DUR) { stopSelf(); return START_NOT_STICKY }
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(KANAL, "Güç kaydı", NotificationManager.IMPORTANCE_LOW))
+        val kanallar = NotificationManagerCompat.from(this)
+        kanallar.createNotificationChannel(NotificationChannelCompat.Builder(KANAL, NotificationManagerCompat.IMPORTANCE_LOW).setName("Güç kaydı").build())
         ServiceCompat.startForeground(this, 1, bildirim(), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         if (acik) return START_NOT_STICKY
         acik = true
         Motor.basla(this); Motor.kayitBaslat()
         kilit = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyG:kayit").apply { setReferenceCounted(false) }
-        nm.createNotificationChannel(NotificationChannel(UYARI_KANALI, "Şarj uyarıları", NotificationManager.IMPORTANCE_HIGH))
+        kanallar.createNotificationChannel(NotificationChannelCompat.Builder(UYARI_KANALI, NotificationManagerCompat.IMPORTANCE_HIGH).setName("Şarj uyarıları").build())
         kapsam.launch {
             val karar = UyariKarari()
             Motor.durum.collect { d ->
