@@ -48,13 +48,13 @@ import kotlin.math.abs
 
 private val Zemin = Color(0xFF15181C)
 private val Yuzey = Color(0xFF1F242B)
-private val Yuzey2 = Color(0xFF252C35)
-private val Kenar = Color(0xFF2C333C)
-private val Metin = Color(0xFFE8ECF1)
-private val Soluk = Color(0xFF8B96A3)
-private val Mavi = Color(0xFF2E9BFF)
-private val Yesil = Color(0xFF22C55E)
-private val Turuncu = Color(0xFFFF8A1F)
+internal val Yuzey2 = Color(0xFF252C35)
+internal val Kenar = Color(0xFF2C333C)
+internal val Metin = Color(0xFFE8ECF1)
+internal val Soluk = Color(0xFF8B96A3)
+internal val Mavi = Color(0xFF2E9BFF)
+internal val Yesil = Color(0xFF22C55E)
+internal val Turuncu = Color(0xFFFF8A1F)
 private val Kirmizi = Color(0xFFE5484D)
 
 class MainActivity : ComponentActivity() {
@@ -117,12 +117,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Kart(m: Modifier = Modifier, ic: @Composable ColumnScope.() -> Unit) =
+@Composable internal fun Kart(m: Modifier = Modifier, ic: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).then(m).background(Yuzey).border(1.dp, Kenar, RoundedCornerShape(12.dp)).padding(16.dp),
         Arrangement.spacedBy(8.dp), content = ic)
 
 @Composable private fun Baslik(t: String) = Text(t, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Metin)
-@Composable private fun Not(t: String, renk: Color = Soluk) = Text(t, fontSize = 14.sp, color = renk, lineHeight = 20.sp)
+@Composable internal fun Not(t: String, renk: Color = Soluk) = Text(t, fontSize = 14.sp, color = renk, lineHeight = 20.sp)
 
 @Composable private fun Satir(ad: String, deger: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
     Text(ad, Modifier.weight(1f), color = Soluk, fontSize = 14.sp)
@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
         Text("Güç, son 5 dakika", color = Metin, fontWeight = FontWeight.SemiBold)
         Grafik(d.gecmis)
     }
+    GecmisKarti()
     val mA = d.ortMa
     if (mA != null && d.kapasiteMah > 0) Kart {
         if (o.takili) {
