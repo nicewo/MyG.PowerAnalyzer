@@ -27,6 +27,7 @@ data class Durum(
     val kapasiteMah: Int = 0, val enCokW: Int = 0,
     val uyari: UyariAyar = UyariAyar(),
     val canliWidget: Boolean = true,
+    val arkaPlanGecmis: Boolean = true,
 ) {
     /** Son 5 örneğin ortalaması; ekrandaki sayı zıplamasın diye. */
     val ortW: Double? get() = gecmis.takeLast(5).mapNotNull { it.watt }.takeIf { it.isNotEmpty() }?.average()
@@ -60,6 +61,7 @@ object Motor {
                 enCokW = ayar.getInt("enCokW", if (lk7k) 45 else 0),
                 testler = testleriOku(), oturumlar = oturumlariOku(),
                 canliWidget = ayar.getBoolean("canliWidget", true),
+                arkaPlanGecmis = ayar.getBoolean("arkaPlanGecmis", true),
                 uyari = UyariAyar(
                     ayar.getBoolean("uyariHedefAcik", false), ayar.getInt("uyariHedef", 80),
                     ayar.getBoolean("uyariSicaklikAcik", false), ayar.getInt("uyariSicaklik", 43),
@@ -84,6 +86,14 @@ object Motor {
 
     @Synchronized fun birak() {
         if (kullanan > 0 && --kullanan == 0) dongu?.cancel()
+    }
+
+    /** Ölçüm döngüsü sürüyor mu (geçmişe dakikalık noktayı o yazar). */
+    val calisiyor: Boolean @Synchronized get() = kullanan > 0
+
+    fun arkaPlanGecmisAyarla(acik: Boolean) {
+        ayar.edit { putBoolean("arkaPlanGecmis", acik) }
+        durum.update { it.copy(arkaPlanGecmis = acik) }
     }
 
     fun canliWidgetAyarla(acik: Boolean) {

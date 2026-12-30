@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                 onBackground = Metin, onSurface = Metin, onSurfaceVariant = Soluk, outline = Kenar, error = Kirmizi)) { Ana() }
         }
     }
-    override fun onStart() { super.onStart(); Motor.basla(this); CanliWidgetServisi.onPlanaGecti(this); Guncelleyici.denetle(this) }
+    override fun onStart() { super.onStart(); Motor.basla(this); CanliWidgetServisi.onPlanaGecti(this); GecmisAlici.gerekirseKur(this); Guncelleyici.denetle(this) }
     override fun onStop() { CanliWidgetServisi.arkaPlanaGecti(this); Motor.birak(); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); havaIstegi(intent) }
 
@@ -363,6 +363,7 @@ class MainActivity : ComponentActivity() {
             enabled = kap != "${d.kapasiteMah}" || w != "${d.enCokW}") { Text("Kaydet") }
     }
     CanliWidgetKarti(d.canliWidget)
+    ArkaPlanGecmisKarti(d.arkaPlanGecmis)
     HavaKarti()
     UyariKarti(d.uyari)
     Not("Güç, bataryaya giren veya çıkan güçtür. Adaptörün verdiği voltaj ve akımı Android normal uygulamalara göstermez.")
@@ -380,6 +381,15 @@ class MainActivity : ComponentActivity() {
     }
     if (acik && baslamadi) Not("Canlı yenileme başlamadı. Uygulamayı bir kez kapatıp aç.", Turuncu)
     Not("Ana ekrandaki \"Mini güç\" ve \"Saat ve güç\" widget'ları için. Açıkken: güç ve akım, ekran açık olduğu sürece 3 saniyede bir yenilenir, bildirim görünür. Kapalıyken: 30 dakikada bir yenilenir. Saat her durumda doğru yürür.")
+}
+
+@Composable private fun ArkaPlanGecmisKarti(acik: Boolean) = Kart {
+    val c = LocalContext.current
+    UyariSatiri("Arka planda geçmiş tut", acik) {
+        Motor.arkaPlanGecmisAyarla(it)
+        if (it) GecmisAlici.gerekirseKur(c) else GecmisAlici.iptal(c)
+    }
+    Not("5 dakikada bir ölçer. Telefon derin uykudayken aralık uzayabilir.")
 }
 
 @OptIn(ExperimentalFoundationApi::class)

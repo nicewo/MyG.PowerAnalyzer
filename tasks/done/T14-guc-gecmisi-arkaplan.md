@@ -28,3 +28,12 @@ Kotlin yolu: `app/src/main/java/com/myg/poweranalyzer/`
 
 ## Verify
 `powershell -ExecutionPolicy Bypass -File build.ps1`
+
+
+## Result (2026-12-31 01:24, sonnet)
+Local build: build.ps1 ok
+
+STATUS: SUCCESS
+Files changed: `app/src/main/java/com/myg/poweranalyzer/GecmisAlici.kt` (yeni), `Motor.kt`, `MainActivity.kt`, `app/src/main/AndroidManifest.xml`
+Build/Test: not run (`powershell -ExecutionPolicy Bypass -File build.ps1` komutuna izin verilmedi)
+Remaining: derleme ve lint doğrulanmadı; arka plan alarmı, yeniden başlatma ve güncelleme davranışı Android 7.1 ve 16'da donanimda dogrulanmadi
