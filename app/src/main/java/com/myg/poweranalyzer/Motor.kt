@@ -46,10 +46,12 @@ object Motor {
     private val test = AdaptorTesti()
     private val hesap = KayitHesabi()
     private var sonYazma = 0L
+    private val toplayici = DakikaToplayici()
 
     @Synchronized fun hazirla(ctx: Context) {
         if (::c.isInitialized) return
         c = ctx.applicationContext
+        GucGecmisi.hazirla(c)
         cozucu = AkimCozucu(ayar.getLong("enBuyukHam", 0), ayar.getInt("sarjYonu", 0), ayar.getInt("bosYonu", 0))
         val lk7k = Build.MODEL.contains("LK7k", true)
         durum.update {
@@ -71,7 +73,13 @@ object Motor {
     @Synchronized fun basla(ctx: Context) {
         hazirla(ctx)
         if (kullanan++ > 0) return
-        dongu = kapsam.launch { while (isActive) { runCatching { adim() }; delay(1000) } }
+        dongu = kapsam.launch {
+            try {
+                while (isActive) { runCatching { adim() }; delay(1000) }
+            } finally { // birak: yarım kalan dakika da yazılsın
+                runCatching { toplayici.bosalt()?.let(GucGecmisi::ekle) }
+            }
+        }
     }
 
     @Synchronized fun birak() {
@@ -139,6 +147,7 @@ object Motor {
         durum.update { it.copy(son = o, gecmis = (it.gecmis + o).takeLast(300), isi = isi, ozellikler = ozellikler(i, ham, o, ::uzun, isi)) }
         testAdimi(o)
         kayitAdimi(onceki, o)
+        runCatching { toplayici.ekle(o)?.let(GucGecmisi::ekle) }
     }
 
     private fun ozellikler(i: Intent, ham: Long?, o: Olcum, uzun: (Int) -> Long?, isi: Int): List<Ozellik> = buildList {
